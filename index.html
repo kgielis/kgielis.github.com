@@ -162,19 +162,73 @@
 	let allModels = [];
 	let currentSize = 'standard';
 
+	function decodeJsStringLiteral(src, quoteIndex) {
+		const quote = src[quoteIndex];
+		let out = '';
+		for (let i = quoteIndex + 1; i < src.length; i++) {
+			const ch = src[i];
+			if (ch === quote) return out;
+			if (ch === '\\') {
+				const next = src[++i];
+				if (next === 'n') out += '\n';
+				else if (next === 'r') out += '\r';
+				else if (next === 't') out += '\t';
+				else if (next === 'b') out += '\b';
+				else if (next === 'f') out += '\f';
+				else if (next === 'u') {
+					out += String.fromCharCode(parseInt(src.slice(i + 1, i + 5), 16));
+					i += 4;
+				} else if (next === 'x') {
+					out += String.fromCharCode(parseInt(src.slice(i + 1, i + 3), 16));
+					i += 2;
+				} else {
+					out += next;
+				}
+			} else {
+				out += ch;
+			}
+		}
+		throw new Error('Unterminated string literal');
+	}
+
+	function extractModelsFromChunk(js) {
+		const markerIdx = js.indexOf('"scores":{"hle":');
+		if (markerIdx === -1) return null;
+
+		const parseIdx = js.lastIndexOf('JSON.parse(', markerIdx);
+		if (parseIdx === -1) return null;
+
+		const quoteIndex = parseIdx + 'JSON.parse('.length;
+		const quote = js[quoteIndex];
+		if (quote !== "'" && quote !== '"') return null;
+
+		const parsed = JSON.parse(decodeJsStringLiteral(js, quoteIndex));
+		return Array.isArray(parsed) ? parsed : null;
+	}
+
 	async function fetchData() {
 		const chartSection = document.getElementById('chart-section');
 		const loadingContainer = document.getElementById('loading-container');
+		const controller = new AbortController();
 
 		try {
-			// Using AllOrigins proxy to bypass CORS restrictions
-			const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent('https://dashboard.safe.ai/api/models')}`;
+			// dashboard.safe.ai serves its HTML and Next.js chunks with Access-Control-Allow-Origin: *,
+			// while /api/models returns 403. Discover the model data chunk dynamically to stay up to date.
+			const htmlResponse = await fetch('https://dashboard.safe.ai/');
+			if (!htmlResponse.ok) throw new Error(`Dashboard fetch failed (${htmlResponse.status})`);
 
-			const response = await fetch(proxyUrl);
-			if (!response.ok) throw new Error('API fetch failed');
+			const html = await htmlResponse.text();
+			const chunkPaths = [...new Set(html.match(/\/_next\/static\/chunks\/[a-zA-Z0-9_-]+\.js/g) || [])];
+			if (chunkPaths.length === 0) throw new Error('No script chunks found');
 
-			const wrapper = await response.json();
-			const data = JSON.parse(wrapper.contents);
+			const data = await Promise.any(chunkPaths.map(async (path) => {
+				const res = await fetch(`https://dashboard.safe.ai${path}`, { signal: controller.signal });
+				if (!res.ok) throw new Error(`Chunk fetch failed (${res.status})`);
+				const models = extractModelsFromChunk(await res.text());
+				if (!models) throw new Error('Model data not found in chunk');
+				return models;
+			}));
+			controller.abort();
 
 			// Process data
 			allModels = data.map(model => ({
@@ -377,23 +431,31 @@
 			hoverinfo: 'skip'
 		};
 
+		const minDate = new Date(Math.min(...xValues.map(d => d.getTime())));
+		const maxDate = new Date(Math.max(...xValues.map(d => d.getTime())));
+		const xStart = new Date(Date.UTC(minDate.getUTCFullYear(), minDate.getUTCMonth() - 1, 1));
+		const xEnd = new Date(Date.UTC(maxDate.getUTCFullYear(), maxDate.getUTCMonth() + 2, 1));
+		const spanMonths = (xEnd.getUTCFullYear() - xStart.getUTCFullYear()) * 12 + (xEnd.getUTCMonth() - xStart.getUTCMonth());
+		const maxAccuracy = Math.max(...yValues, ...trend.y);
+		const yMax = Math.min(100, Math.ceil((maxAccuracy + 8) / 5) * 5);
+
 		const layout = {
 			plot_bgcolor: 'rgba(0,0,0,0)',
 			paper_bgcolor: 'rgba(0,0,0,0)',
 			hovermode: 'closest',
 			xaxis: {
-				range: ['2024-10-01', '2026-02-01'],
+				range: [xStart.toISOString().slice(0, 10), xEnd.toISOString().slice(0, 10)],
 				type: 'date',
 				gridcolor: 'rgba(255,255,255,0.1)',
 				color: '#94a3b8',
 				zeroline: false,
 				tickformat: '%b\n%Y',
-				dtick: "M2"
+				dtick: spanMonths > 24 ? 'M3' : 'M2'
 			},
 			yaxis: {
 				title: 'Accuracy (%)',
 				titlefont: { size: 14, weight: 600, color: '#f8fafc' },
-				range: [0, 55],
+				range: [0, yMax],
 				gridcolor: 'rgba(255,255,255,0.1)',
 				color: '#94a3b8',
 				zeroline: true,
