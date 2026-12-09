@@ -21,6 +21,10 @@ body {
     font-family: 'Inter', sans-serif;
     background-color: var(--bg-dark);
     background-image: url('../../images/bg-v3.png');
+    background-image: image-set(
+        url('../../images/bg-v3.webp') type('image/webp'),
+        url('../../images/bg-v3.png') type('image/png')
+    );
     background-size: cover;
     background-position: center;
     background-attachment: fixed;
