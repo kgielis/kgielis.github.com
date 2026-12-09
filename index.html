@@ -401,9 +401,7 @@
 		const container = document.getElementById('mobile-list-container');
 		container.replaceChildren();
 
-		// Sort by accuracy descending or date descending? Usually top performers first is good.
-		// Let's sort by date descending (newest first) or accuracy. The graph is effectively time based.
-		// Let's sort by Date Descending to show latest progress first.
+		// Sort by accuracy descending to show top performers first.
 		const sortedData = [...data].sort((a, b) => b.accuracy - a.accuracy).slice(0, 5);
 
 		if (sortedData.length === 0) {
