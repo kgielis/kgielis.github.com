@@ -17,9 +17,6 @@
 	<!-- Favicons -->
 	<link rel="shortcut icon" href="favicon.ico" type="image/x-icon" />
 	<link rel="icon" type="image/png" href="favicon.png" />
-
-	<!-- Plotly.js -->
-	<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
 </head>
 
 <body>
@@ -28,7 +25,7 @@
 
 		<header>
 			<div class="avatar">
-				<img src="images/karsten_2025.png" alt="Karsten Gielis">
+				<img src="images/karsten_2025.png" alt="Karsten Gielis" width="180" height="180">
 			</div>
 			<h1>Karsten Gielis</h1>
 			<p class="subtitle">Lead Data Scientist • PhD</p>
@@ -47,68 +44,10 @@
 			</li>
 		</ul>
 
-		<section class="expertise-grid">
-			<div class="card">
-				<i class="fa-solid fa-robot fa-2x" style="color: var(--accent-blue); margin-bottom: 1rem;"></i>
-				<h3>Conversational AI</h3>
-				<p>I worked for almost 5 years on Kate, KBC's financial assistant. Today, I am leading the My Kate
-					domain, encompassing all of KBC's conversational AI projects for employees.</p>
-			</div>
-			<div class="card">
-				<i class="fa-solid fa-network-wired fa-2x" style="color: var(--accent-blue); margin-bottom: 1rem;"></i>
-				<h3>Knowledge Management</h3>
-				<p>I lead a retrieval system for KBC's internal knowledge base, as well as a knowledge management
-					platform that creates a feedback loop to improve the quality of the knowledge base.</p>
-			</div>
-			<div class="card">
-				<i class="fa-solid fa-hand-pointer fa-2x" style="color: var(--accent-blue); margin-bottom: 1rem;"></i>
-				<h3>Human-Computer Interaction</h3>
-				<p>I worked at the e-Media research lab, where I focused on Human-Computer Interaction. I use this
-					experience to create workflows that are both user-friendly and efficient.</p>
-			</div>
-			<div class="card">
-				<i class="fa-solid fa-microchip fa-2x" style="color: var(--accent-blue); margin-bottom: 1rem;"></i>
-				<h3>LLM Inference</h3>
-				<p>I work on serving LLMs efficiently in datacenters, optimizing GPU utilization, throughput, and
-					latency to run production AI systems reliably and cost-effectively.</p>
-			</div>
-		</section>
+		<section class="expertise-grid" id="expertise-grid"></section>
 
 		<!-- Mobile Skills Accordion -->
-		<section class="mobile-skills-accordion">
-			<details>
-				<summary>
-					<i class="fa-solid fa-robot icon-main"></i>
-					Conversational AI
-				</summary>
-				<p>I worked for almost 5 years on Kate, KBC's financial assistant. Today, I am leading the My Kate
-					domain, encompassing all of KBC's conversational AI projects for employees.</p>
-			</details>
-			<details>
-				<summary>
-					<i class="fa-solid fa-network-wired icon-main"></i>
-					Knowledge Management
-				</summary>
-				<p>I lead a retrieval system for KBC's internal knowledge base, as well as a knowledge management
-					platform that creates a feedback loop to improve the quality of the knowledge base.</p>
-			</details>
-			<details>
-				<summary>
-					<i class="fa-solid fa-hand-pointer icon-main"></i>
-					Human-Computer Interaction
-				</summary>
-				<p>I worked at the e-Media research lab, where I focused on Human-Computer Interaction. I use this
-					experience to create workflows that are both user-friendly and efficient.</p>
-			</details>
-			<details>
-				<summary>
-					<i class="fa-solid fa-microchip icon-main"></i>
-					LLM Inference
-				</summary>
-				<p>I work on serving LLMs efficiently in datacenters, optimizing GPU utilization, throughput, and
-					latency to run production AI systems reliably and cost-effectively.</p>
-			</details>
-		</section>
+		<section class="mobile-skills-accordion" id="mobile-skills-accordion"></section>
 
 		<!-- Loading Spinner -->
 		<div id="loading-container" class="loading-container">
@@ -173,8 +112,106 @@
 		'default': '#888888'
 	};
 
+	const EXPERTISE_ITEMS = [
+		{
+			icon: 'fa-robot',
+			title: 'Conversational AI',
+			description: "I worked for almost 5 years on Kate, KBC's financial assistant. Today, I am leading the My Kate domain, encompassing all of KBC's conversational AI projects for employees."
+		},
+		{
+			icon: 'fa-network-wired',
+			title: 'Knowledge Management',
+			description: "I lead a retrieval system for KBC's internal knowledge base, as well as a knowledge management platform that creates a feedback loop to improve the quality of the knowledge base."
+		},
+		{
+			icon: 'fa-hand-pointer',
+			title: 'Human-Computer Interaction',
+			description: 'I worked at the e-Media research lab, where I focused on Human-Computer Interaction. I use this experience to create workflows that are both user-friendly and efficient.'
+		},
+		{
+			icon: 'fa-microchip',
+			title: 'LLM Inference',
+			description: 'I work on serving LLMs efficiently in datacenters, optimizing GPU utilization, throughput, and latency to run production AI systems reliably and cost-effectively.'
+		}
+	];
+
+	function renderExpertise() {
+		const grid = document.getElementById('expertise-grid');
+		const accordion = document.getElementById('mobile-skills-accordion');
+		if (!grid || !accordion) return;
+
+		const gridFragment = document.createDocumentFragment();
+		const accordionFragment = document.createDocumentFragment();
+
+		EXPERTISE_ITEMS.forEach(item => {
+			const card = document.createElement('div');
+			card.className = 'card';
+
+			const cardIcon = document.createElement('i');
+			cardIcon.className = `fa-solid ${item.icon} fa-2x`;
+			cardIcon.style.color = 'var(--accent-blue)';
+			cardIcon.style.marginBottom = '1rem';
+
+			const cardTitle = document.createElement('h3');
+			cardTitle.textContent = item.title;
+
+			const cardDesc = document.createElement('p');
+			cardDesc.textContent = item.description;
+
+			card.append(cardIcon, cardTitle, cardDesc);
+			gridFragment.appendChild(card);
+
+			const details = document.createElement('details');
+			const summary = document.createElement('summary');
+
+			const summaryIcon = document.createElement('i');
+			summaryIcon.className = `fa-solid ${item.icon} icon-main`;
+
+			summary.append(summaryIcon, document.createTextNode(` ${item.title}`));
+
+			const accordionDesc = document.createElement('p');
+			accordionDesc.textContent = item.description;
+
+			details.append(summary, accordionDesc);
+			accordionFragment.appendChild(details);
+		});
+
+		grid.replaceChildren(gridFragment);
+		accordion.replaceChildren(accordionFragment);
+	}
+
+	const PLOTLY_CDN_URL = 'https://cdn.plot.ly/plotly-2.27.0.min.js';
+	const DESKTOP_MEDIA_QUERY = window.matchMedia('(min-width: 601px)');
+
 	let allModels = [];
 	let currentSize = 'standard';
+	let plotlyLoadPromise = null;
+	let lastRenderedChartSize = null;
+
+	function isDesktopViewport() {
+		return DESKTOP_MEDIA_QUERY.matches;
+	}
+
+	function loadPlotly() {
+		if (window.Plotly) {
+			return Promise.resolve(window.Plotly);
+		}
+		if (plotlyLoadPromise) {
+			return plotlyLoadPromise;
+		}
+		plotlyLoadPromise = new Promise((resolve, reject) => {
+			const script = document.createElement('script');
+			script.src = PLOTLY_CDN_URL;
+			script.async = true;
+			script.onload = () => resolve(window.Plotly);
+			script.onerror = () => {
+				plotlyLoadPromise = null;
+				reject(new Error('Failed to load Plotly.js'));
+			};
+			document.head.appendChild(script);
+		});
+		return plotlyLoadPromise;
+	}
 
 	function decodeJsStringLiteral(src, quoteIndex) {
 		const quote = src[quoteIndex];
@@ -327,14 +364,37 @@
 		return { x: curveX, y: curveY };
 	}
 
-	function renderVisualizations() {
-		const activeData = allModels.filter(m => {
+	function getActiveData() {
+		return allModels.filter(m => {
 			if (currentSize === 'standard') return m.size === 'standard';
 			return m.size === 'mini' || m.size === 'nano';
 		});
+	}
 
-		renderChart(activeData);
+	function renderDesktopChart() {
+		if (!isDesktopViewport() || allModels.length === 0) return;
+
+		const requestedSize = currentSize;
+		loadPlotly()
+			.then(() => {
+				if (!isDesktopViewport() || allModels.length === 0 || currentSize !== requestedSize) {
+					return;
+				}
+				renderChart(getActiveData());
+				lastRenderedChartSize = requestedSize;
+			})
+			.catch(error => {
+				console.error('Error loading Plotly:', error);
+			});
+	}
+
+	function renderVisualizations() {
+		const activeData = getActiveData();
 		renderMobileList(activeData);
+
+		if (isDesktopViewport()) {
+			renderDesktopChart();
+		}
 	}
 
 	function renderMobileList(data) {
@@ -533,14 +593,25 @@
 	});
 
 	// Handle resize
-	window.addEventListener('resize', () => {
+	function handleViewportChange() {
+		if (!isDesktopViewport() || allModels.length === 0) return;
+
+		if (lastRenderedChartSize !== currentSize) {
+			renderDesktopChart();
+			return;
+		}
+
 		const chartContainer = document.getElementById('chart-container');
-		if (chartContainer && chartContainer.offsetParent !== null) {
+		if (window.Plotly && chartContainer && chartContainer.offsetParent !== null) {
 			Plotly.Plots.resize('chart-container');
 		}
-	});
+	}
+
+	DESKTOP_MEDIA_QUERY.addEventListener('change', handleViewportChange);
+	window.addEventListener('resize', handleViewportChange);
 
 	// Initialize
+	renderExpertise();
 	fetchData();
 </script>
 
