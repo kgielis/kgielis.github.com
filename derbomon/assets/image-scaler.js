@@ -4,11 +4,45 @@
  */
 
 export const MAX_RAW_IMAGE_BYTES = 25 * 1024 * 1024; // 25 MB
+export const MAX_WEB_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
 export const MAX_EDGE_PX = 1200;
 export const WEBP_QUALITY = 0.8;
 export const JPEG_QUALITY = 0.82;
 
 const IMAGE_EXTENSION_RE = /\.(jpe?g|png|webp|gif|bmp|avif|heic|heif)$/i;
+
+const EXTENSION_MIME_MAP = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  bmp: 'image/bmp',
+  avif: 'image/avif',
+  heic: 'image/heic',
+  heif: 'image/heif',
+};
+
+/**
+ * Resolve a safe `image/*` MIME type from a File's MIME or filename extension.
+ * @param {string | undefined} mime
+ * @param {string | undefined} filename
+ * @param {string} [fallback]
+ */
+export function inferImageMimeType(mime, filename, fallback = 'image/jpeg') {
+  const normalized = typeof mime === 'string' ? mime.trim().toLowerCase() : '';
+  if (normalized.startsWith('image/') && normalized !== 'image/svg+xml') {
+    return normalized;
+  }
+  const match = typeof filename === 'string' ? filename.match(IMAGE_EXTENSION_RE) : null;
+  if (match) {
+    const ext = match[1].toLowerCase();
+    if (EXTENSION_MIME_MAP[ext]) {
+      return EXTENSION_MIME_MAP[ext];
+    }
+  }
+  return fallback;
+}
 
 export class ImageScaleError extends Error {
   /**
@@ -195,8 +229,29 @@ export async function scaleAndCompressImage(file, options = {}) {
       throw new ImageScaleError('ENCODE_FAILED', 'Failed to compress image.');
     }
 
+    // Ensure the web-optimized copy stays within the 2 MB Cloud Storage rule limit.
+    const maxWebBytes = options.maxWebBytes ?? MAX_WEB_IMAGE_BYTES;
+    if (displayBlob.size > maxWebBytes) {
+      for (const q of [0.68, 0.54, 0.4]) {
+        const candidate = await canvasToBlob(canvas, mimeType, q);
+        if (candidate && candidate.size < displayBlob.size) {
+          displayBlob = candidate;
+        }
+        if (displayBlob.size <= maxWebBytes) {
+          break;
+        }
+      }
+    }
+
+    if (displayBlob.size > maxWebBytes) {
+      throw new ImageScaleError(
+        'WEB_TOO_LARGE',
+        'Compressed preview still exceeds 2 MB. Please try a smaller photo.'
+      );
+    }
+
     const originalFileName = typeof file.name === 'string' && file.name ? file.name : null;
-    const originalMimeType = file.type || 'application/octet-stream';
+    const originalMimeType = inferImageMimeType(file.type, originalFileName, displayBlob.type || mimeType);
 
     return {
       displayBlob,

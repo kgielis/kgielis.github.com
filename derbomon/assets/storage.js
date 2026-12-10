@@ -1,110 +1,35 @@
 import {
   DERBOMONS,
-  DERBOMON_BY_ID,
   TILE_STATUS,
   VALID_TILE_STATUSES,
   createEmptyTile,
   tileHasPhoto,
 } from './catalog.js';
+import {
+  FirebaseStorageAdapter,
+  firebaseConfig,
+} from './firebase-adapter.js';
+import {
+  StorageAdapter,
+  StorageValidationError,
+  TileLockedError,
+  assertValidTileId,
+  normalizeUploadPayload,
+} from './storage-base.js';
+
+export {
+  FirebaseStorageAdapter,
+  StorageAdapter,
+  StorageValidationError,
+  TileLockedError,
+  firebaseConfig,
+};
 
 const DEFAULT_DB_NAME = 'derbomon_mvp_v1';
 const DEFAULT_DB_VERSION = 1;
 const STORE_NAME = 'tiles';
 const DEFAULT_CHANNEL_NAME = 'derbomon-storage-sync-v1';
 const FALLBACK_STORAGE_PING_KEY = 'derbomon_sync_ping_v1';
-
-export class TileLockedError extends Error {
-  /**
-   * @param {string} id
-   */
-  constructor(id) {
-    super('This Derbomon is locked and cannot be overridden.');
-    this.name = 'TileLockedError';
-    this.code = 'TILE_LOCKED';
-    this.tileId = id;
-  }
-}
-
-export class StorageValidationError extends Error {
-  /**
-   * @param {string} message
-   */
-  constructor(message) {
-    super(message);
-    this.name = 'StorageValidationError';
-    this.code = 'VALIDATION_ERROR';
-  }
-}
-
-/**
- * Base StorageAdapter contract.
- * Remote backend adapters (e.g. Firebase Firestore + Cloud Storage in HEPH-8)
- * implement these exact 5 methods without modifying any UI components.
- */
-export class StorageAdapter {
-  /** @returns {Promise<Record<string, ReturnType<typeof createEmptyTile>>>} */
-  async getAll() {
-    throw new Error('StorageAdapter.getAll() must be implemented.');
-  }
-
-  /**
-   * Upload both web-optimized display image and untouched original image.
-   * @param {string} _id
-   * @param {{ displayBlob: Blob, originalBlob?: Blob | null, meta?: Record<string, unknown> }} _payload
-   */
-  async uploadPhoto(_id, _payload) {
-    throw new Error('StorageAdapter.uploadPhoto() must be implemented.');
-  }
-
-  /**
-   * @param {string} _id
-   * @param {{ status?: string, locked?: boolean }} _patch
-   */
-  async updateTile(_id, _patch) {
-    throw new Error('StorageAdapter.updateTile() must be implemented.');
-  }
-
-  /** @param {string} _id */
-  async deletePhoto(_id) {
-    throw new Error('StorageAdapter.deletePhoto() must be implemented.');
-  }
-
-  /**
-   * @param {(tiles: Record<string, ReturnType<typeof createEmptyTile>>) => void} _listener
-   * @returns {() => void} Unsubscribe callback
-   */
-  subscribe(_listener) {
-    throw new Error('StorageAdapter.subscribe() must be implemented.');
-  }
-}
-
-function assertValidTileId(id) {
-  if (!DERBOMON_BY_ID.has(id)) {
-    throw new StorageValidationError(`Unknown Derbomon ID: "${String(id)}".`);
-  }
-}
-
-function normalizeUploadPayload(payload, legacyMeta) {
-  // Support canonical `{ displayBlob, originalBlob, meta }` as well as `(blob, meta)` convenience.
-  if (payload instanceof Blob) {
-    return {
-      displayBlob: payload,
-      originalBlob: payload,
-      meta: legacyMeta ?? {},
-    };
-  }
-  if (!payload || typeof payload !== 'object' || !(payload.displayBlob instanceof Blob)) {
-    throw new StorageValidationError('uploadPhoto requires { displayBlob, originalBlob, meta }.');
-  }
-  if (payload.originalBlob != null && !(payload.originalBlob instanceof Blob)) {
-    throw new StorageValidationError('originalBlob must be a Blob or File when provided.');
-  }
-  return {
-    displayBlob: payload.displayBlob,
-    originalBlob: payload.originalBlob ?? null,
-    meta: payload.meta ?? {},
-  };
-}
 
 function normalizeTileRecord(id, stored) {
   if (!stored) {
@@ -130,6 +55,8 @@ function normalizeTileRecord(id, stored) {
     originalBlob,
     displayUrl,
     originalUrl,
+    webPath: stored.webPath ?? null,
+    originalPath: stored.originalPath ?? null,
     photoMeta: hasPhoto ? stored.photoMeta ?? null : null,
     updatedAt: stored.updatedAt ?? null,
   };
@@ -153,6 +80,7 @@ export class IndexedDBAdapter extends StorageAdapter {
    */
   constructor(options = {}) {
     super();
+    this.driverName = 'indexeddb';
     this.dbName = options.dbName ?? DEFAULT_DB_NAME;
     this.channelName = options.channelName ?? DEFAULT_CHANNEL_NAME;
     this.instanceId = randomInstanceId();
@@ -311,7 +239,14 @@ export class IndexedDBAdapter extends StorageAdapter {
 
   async uploadPhoto(id, payload, legacyMeta) {
     assertValidTileId(id);
-    const { displayBlob, originalBlob, meta } = normalizeUploadPayload(payload, legacyMeta);
+    const { displayBlob, originalBlob, meta, onProgress } = normalizeUploadPayload(
+      payload,
+      legacyMeta
+    );
+    const totalBytes = Math.max(1, displayBlob.size + (originalBlob?.size ?? 0));
+    if (onProgress) {
+      onProgress({ phase: 'saving', percent: 50, bytesTransferred: 0, totalBytes });
+    }
 
     let lockedError = null;
     const updated = await this._runTransaction('readwrite', (store, setResult, tx) => {
@@ -365,6 +300,10 @@ export class IndexedDBAdapter extends StorageAdapter {
 
     if (!updated) {
       throw new TileLockedError(id);
+    }
+
+    if (onProgress) {
+      onProgress({ phase: 'done', percent: 100, bytesTransferred: totalBytes, totalBytes });
     }
 
     this._broadcastChange(id);
@@ -475,22 +414,86 @@ export class IndexedDBAdapter extends StorageAdapter {
 
 /**
  * Storage adapter configuration.
- * Keep driver config centralized so HEPH-8 can swap in Firebase (Cloud Storage + Firestore).
+ * Defaults to Firebase (Cloud Storage + Cloud Firestore) for live multi-device sync.
+ * Pass `?storage=local` in the URL (or `{ driver: 'indexeddb' }`) for offline local testing.
  */
 export const DEFAULT_STORAGE_CONFIG = Object.freeze({
-  driver: 'indexeddb',
+  driver: 'firebase',
   dbName: DEFAULT_DB_NAME,
   channelName: DEFAULT_CHANNEL_NAME,
+  firebaseConfig,
 });
 
 /**
+ * Determine which storage driver should be used based on explicit config or URL query params.
+ * Supported query params: `?storage=local`, `?storage=indexeddb`, `?storage=firebase`.
+ *
+ * @param {{ driver?: string }} [config]
+ * @param {string} [search]
+ * @returns {'firebase' | 'indexeddb'}
+ */
+export function resolveStorageDriver(config, search) {
+  const explicit = config?.driver;
+  if (typeof explicit === 'string' && explicit.trim()) {
+    const normalized = explicit.trim().toLowerCase();
+    if (normalized === 'local' || normalized === 'indexeddb') {
+      return 'indexeddb';
+    }
+    if (normalized === 'firebase' || normalized === 'cloud') {
+      return 'firebase';
+    }
+    throw new Error(`Unsupported storage driver: "${String(explicit)}".`);
+  }
+
+  const queryString =
+    typeof search === 'string'
+      ? search
+      : typeof window !== 'undefined' && typeof window.location?.search === 'string'
+        ? window.location.search
+        : '';
+
+  if (queryString) {
+    try {
+      const params = new URLSearchParams(queryString);
+      const requested = (params.get('storage') || '').trim().toLowerCase();
+      if (requested === 'local' || requested === 'indexeddb') {
+        return 'indexeddb';
+      }
+      if (requested === 'firebase' || requested === 'cloud') {
+        return 'firebase';
+      }
+    } catch {
+      // Ignore malformed query strings and fall through to default driver.
+    }
+  }
+
+  return DEFAULT_STORAGE_CONFIG.driver;
+}
+
+/**
  * Instantiate the configured StorageAdapter.
- * @param {{ driver?: string, dbName?: string, channelName?: string }} [config]
+ * @param {{
+ *   driver?: string,
+ *   dbName?: string,
+ *   channelName?: string,
+ *   firebaseConfig?: typeof firebaseConfig,
+ *   collectionName?: string,
+ *   storagePrefix?: string,
+ *   sdkLoader?: Function,
+ * }} [config]
  * @returns {StorageAdapter}
  */
-export function createStorageAdapter(config = DEFAULT_STORAGE_CONFIG) {
-  const merged = { ...DEFAULT_STORAGE_CONFIG, ...config };
+export function createStorageAdapter(config = {}) {
+  const driver = resolveStorageDriver(config);
+  const merged = { ...DEFAULT_STORAGE_CONFIG, ...config, driver };
   switch (merged.driver) {
+    case 'firebase':
+      return new FirebaseStorageAdapter({
+        config: merged.firebaseConfig,
+        collectionName: merged.collectionName,
+        storagePrefix: merged.storagePrefix,
+        sdkLoader: merged.sdkLoader,
+      });
     case 'indexeddb':
       return new IndexedDBAdapter({
         dbName: merged.dbName,

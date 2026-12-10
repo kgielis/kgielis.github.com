@@ -107,6 +107,8 @@ export const DERBOMONS = Object.freeze([
 
 export const DERBOMON_BY_ID = new Map(DERBOMONS.map((entry) => [entry.id, entry]));
 
+export const DERBOMON_IDS = Object.freeze(DERBOMONS.map((entry) => entry.id));
+
 export const DERBOMON_COUNT = DERBOMONS.length;
 
 /**
@@ -123,6 +125,8 @@ export function createEmptyTile(id) {
     originalBlob: null,
     displayUrl: null,
     originalUrl: null,
+    webPath: null,
+    originalPath: null,
     photoMeta: null,
     updatedAt: null,
   };
