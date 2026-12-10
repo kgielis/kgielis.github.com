@@ -234,6 +234,8 @@ export function firestoreDocToBachelormon(id, data) {
     caption: typeof data.caption === 'string' ? data.caption : '',
     hidden: Boolean(data.hidden),
     hiddenAt: timestampToIso(data.hiddenAt),
+    deleted: Boolean(data.deleted),
+    deletedAt: timestampToIso(data.deletedAt),
     createdAt: timestampToIso(data.createdAt),
     displayBlob: null,
     originalBlob: null,
@@ -910,6 +912,34 @@ export class FirebaseStorageAdapter extends StorageAdapter {
       ...snap.data(),
       hidden: nextHidden,
       hiddenAt: nextHidden ? new Date(this.now()).toISOString() : null,
+    });
+  }
+
+  async archiveBachelormon(monId) {
+    assertValidBachelormonId(monId);
+
+    const { db, firestore } = await this._ensureReady();
+    const docRef = firestore.doc(db, this.bachelormonCollectionName, monId);
+    const snap = await firestore.getDoc(docRef);
+    if (!snap.exists()) {
+      throw new StorageValidationError(`Bachelormon "${monId}" was not found.`);
+    }
+
+    // Archive from both /derbomon and /derbomonadmin — never delete Firestore documents or Cloud Storage files.
+    await firestore.updateDoc(docRef, {
+      deleted: true,
+      deletedAt: firestore.serverTimestamp(),
+      hidden: true,
+      hiddenAt: firestore.serverTimestamp(),
+    });
+
+    const nowIso = new Date(this.now()).toISOString();
+    return firestoreDocToBachelormon(monId, {
+      ...snap.data(),
+      deleted: true,
+      deletedAt: nowIso,
+      hidden: true,
+      hiddenAt: nowIso,
     });
   }
 

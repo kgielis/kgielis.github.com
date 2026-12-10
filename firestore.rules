@@ -78,6 +78,8 @@ service cloud.firestore {
           'caption',
           'hidden',
           'hiddenAt',
+          'deleted',
+          'deletedAt',
           'webUrl',
           'webPath',
           'originalUrl',
@@ -105,6 +107,8 @@ service cloud.firestore {
         && data.caption is string && data.caption.size() <= 200
         && data.hidden == false
         && data.hiddenAt == null
+        && (!('deleted' in data) || data.deleted == false)
+        && (!('deletedAt' in data) || data.deletedAt == null)
         && isNonEmptyString(data.webUrl, 2048)
         && isNonEmptyString(data.webPath, 512)
         && isNonEmptyString(data.originalUrl, 2048)
@@ -117,13 +121,33 @@ service cloud.firestore {
         && data.createdAt == request.time;
     }
 
-    function isValidBachelormonHiddenUpdate() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden', 'hiddenAt'])
+    function isValidBachelormonDeletedFields(data) {
+      return (
+        (!('deleted' in data) && !('deletedAt' in data))
+        || (
+          'deleted' in data
+          && data.deleted is bool
+          && (
+            (data.deleted == true && 'deletedAt' in data && data.deletedAt is timestamp && data.hidden == true)
+            || (data.deleted == false && (!('deletedAt' in data) || data.deletedAt == null))
+          )
+        )
+      );
+    }
+
+    function isValidBachelormonModerationUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'hidden',
+          'hiddenAt',
+          'deleted',
+          'deletedAt'
+        ])
         && request.resource.data.hidden is bool
         && (
           (request.resource.data.hidden == true && request.resource.data.hiddenAt is timestamp)
           || (request.resource.data.hidden == false && request.resource.data.hiddenAt == null)
-        );
+        )
+        && isValidBachelormonDeletedFields(request.resource.data);
     }
 
     match /derbomons/{tileId} {
@@ -143,15 +167,15 @@ service cloud.firestore {
     }
 
     match /bachelormons/{monId} {
-      // Public board filters `hidden !== true` client-side; admin sees all for moderation/restore.
+      // Public board filters `hidden !== true && deleted !== true`; admin filters `deleted !== true`.
       allow read: if true;
 
       allow create: if isValidBachelormonId(monId)
         && isValidBachelormonCreate(request.resource.data);
 
-      // Only soft-delete / restore (`hidden` and `hiddenAt`) may be updated; original record stays intact.
+      // Only moderation flags (`hidden`, `hiddenAt`, `deleted`, `deletedAt`) may be updated; original record stays intact.
       allow update: if isValidBachelormonId(monId)
-        && isValidBachelormonHiddenUpdate();
+        && isValidBachelormonModerationUpdate();
 
       allow delete: if false;
     }

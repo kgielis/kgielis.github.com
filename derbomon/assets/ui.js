@@ -550,8 +550,9 @@ export function createToaster() {
 
 /**
  * Accessible shared Lightbox modal for full-size photo inspection (Derbomons & Bachelormons).
+ * @param {{ showActions?: boolean }} [options]
  */
-export function createLightbox() {
+export function createLightbox({ showActions = true } = {}) {
   let previousFocus = null;
   let activeKind = null;
   let activeDerbomon = null;
@@ -568,41 +569,56 @@ export function createLightbox() {
   const captionEl = el('p', { className: 'lightbox__caption' });
   const metaEl = el('p', { className: 'lightbox__meta' });
   const badgesEl = el('div', { className: 'lightbox__badges' });
-  const openOriginalBtn = el('button', {
-    type: 'button',
-    className: 'btn btn--ghost lightbox__open-original',
-    text: '↗ Open original',
-    hidden: true,
-    onClick: () => {
-      if (activeOpenOriginalHandler) {
-        activeOpenOriginalHandler();
-      }
-    },
-  });
-  const downloadBtn = el('button', {
-    type: 'button',
-    className: 'btn btn--ghost lightbox__download',
-    text: '⬇ Download original',
-    hidden: true,
-    onClick: () => {
-      if (activeDownloadHandler) {
-        activeDownloadHandler();
-      }
-    },
-  });
-  const replaceBtn = el('button', {
-    type: 'button',
-    className: 'btn btn--primary lightbox__replace',
-    text: 'Replace photo',
-    hidden: true,
-    onClick: () => {
-      const handler = activeReplaceHandler;
-      close();
-      if (handler) {
-        handler();
-      }
-    },
-  });
+  const openOriginalBtn = showActions
+    ? el('button', {
+        type: 'button',
+        className: 'btn btn--ghost lightbox__open-original',
+        text: '↗ Open original',
+        hidden: true,
+        onClick: () => {
+          if (activeOpenOriginalHandler) {
+            activeOpenOriginalHandler();
+          }
+        },
+      })
+    : null;
+  const downloadBtn = showActions
+    ? el('button', {
+        type: 'button',
+        className: 'btn btn--ghost lightbox__download',
+        text: '⬇ Download original',
+        hidden: true,
+        onClick: () => {
+          if (activeDownloadHandler) {
+            activeDownloadHandler();
+          }
+        },
+      })
+    : null;
+  const replaceBtn = showActions
+    ? el('button', {
+        type: 'button',
+        className: 'btn btn--primary lightbox__replace',
+        text: 'Replace photo',
+        hidden: true,
+        onClick: () => {
+          const handler = activeReplaceHandler;
+          close();
+          if (handler) {
+            handler();
+          }
+        },
+      })
+    : null;
+  const actionsEl = showActions
+    ? el('div', { className: 'lightbox__actions', hidden: true }, [
+        openOriginalBtn,
+        downloadBtn,
+        replaceBtn,
+      ])
+    : null;
+  const detailsEl = el('div', { className: 'lightbox__details' }, [captionEl, metaEl]);
+  const footerEl = el('div', { className: 'lightbox__footer' }, [detailsEl, actionsEl]);
   const closeBtn = el('button', {
     type: 'button',
     className: 'lightbox__close',
@@ -618,10 +634,7 @@ export function createLightbox() {
       closeBtn,
     ]),
     el('div', { className: 'lightbox__stage' }, [imgEl]),
-    el('div', { className: 'lightbox__footer' }, [
-      el('div', { className: 'lightbox__details' }, [captionEl, metaEl]),
-      el('div', { className: 'lightbox__actions' }, [openOriginalBtn, downloadBtn, replaceBtn]),
-    ]),
+    footerEl,
   ]);
 
   const dialog = el(
@@ -649,6 +662,17 @@ export function createLightbox() {
     }
   });
 
+  function updateFooterVisibility({ showOpenOriginal, showDownload, showReplace }) {
+    if (actionsEl && openOriginalBtn && downloadBtn && replaceBtn) {
+      openOriginalBtn.hidden = !showOpenOriginal;
+      downloadBtn.hidden = !showDownload;
+      replaceBtn.hidden = !showReplace;
+      actionsEl.hidden = openOriginalBtn.hidden && downloadBtn.hidden && replaceBtn.hidden;
+    }
+    detailsEl.hidden = captionEl.hidden && metaEl.hidden;
+    footerEl.hidden = detailsEl.hidden && (!actionsEl || actionsEl.hidden);
+  }
+
   function applyDerbomonContent({
     derbomon,
     tile,
@@ -660,9 +684,11 @@ export function createLightbox() {
     activeKind = 'derbomon';
     activeDerbomon = derbomon;
     activeBachelormonId = null;
-    activeReplaceHandler = typeof onReplace === 'function' ? onReplace : null;
-    activeDownloadHandler = typeof onDownloadOriginal === 'function' ? onDownloadOriginal : null;
-    activeOpenOriginalHandler = typeof onOpenOriginal === 'function' ? onOpenOriginal : null;
+    activeReplaceHandler = showActions && typeof onReplace === 'function' ? onReplace : null;
+    activeDownloadHandler =
+      showActions && typeof onDownloadOriginal === 'function' ? onDownloadOriginal : null;
+    activeOpenOriginalHandler =
+      showActions && typeof onOpenOriginal === 'function' ? onOpenOriginal : null;
 
     lightboxCardEl.classList.remove('lightbox-card--bachelormon');
     iconHostEl.replaceChildren(createPokeballIcon('pokeball-icon'));
@@ -693,9 +719,11 @@ export function createLightbox() {
     metaEl.textContent = metaParts.join(' • ');
     metaEl.hidden = metaParts.length === 0;
 
-    openOriginalBtn.hidden = !activeOpenOriginalHandler;
-    downloadBtn.hidden = !activeDownloadHandler;
-    replaceBtn.hidden = !activeReplaceHandler || tile.locked;
+    updateFooterVisibility({
+      showOpenOriginal: Boolean(activeOpenOriginalHandler),
+      showDownload: Boolean(activeDownloadHandler),
+      showReplace: Boolean(activeReplaceHandler) && !tile.locked,
+    });
   }
 
   function applyBachelormonContent({
@@ -708,8 +736,10 @@ export function createLightbox() {
     activeDerbomon = null;
     activeBachelormonId = bachelormon.id;
     activeReplaceHandler = null;
-    activeDownloadHandler = typeof onDownloadOriginal === 'function' ? onDownloadOriginal : null;
-    activeOpenOriginalHandler = typeof onOpenOriginal === 'function' ? onOpenOriginal : null;
+    activeDownloadHandler =
+      showActions && typeof onDownloadOriginal === 'function' ? onDownloadOriginal : null;
+    activeOpenOriginalHandler =
+      showActions && typeof onOpenOriginal === 'function' ? onOpenOriginal : null;
 
     lightboxCardEl.classList.add('lightbox-card--bachelormon');
     iconHostEl.replaceChildren(createGreatBallIcon('pokeball-icon'));
@@ -753,9 +783,11 @@ export function createLightbox() {
     metaEl.textContent = metaParts.join(' • ');
     metaEl.hidden = metaParts.length === 0;
 
-    openOriginalBtn.hidden = !activeOpenOriginalHandler;
-    downloadBtn.hidden = !activeDownloadHandler;
-    replaceBtn.hidden = true;
+    updateFooterVisibility({
+      showOpenOriginal: Boolean(activeOpenOriginalHandler),
+      showDownload: Boolean(activeDownloadHandler),
+      showReplace: false,
+    });
   }
 
   function open(params) {
@@ -804,7 +836,7 @@ export function createLightbox() {
       ? bachelormons.find((entry) => entry.id === activeBachelormonId)
       : null;
     const imageUrl = mon ? resolveUrl(mon) : null;
-    if (!mon || (!includeHidden && mon.hidden) || !imageUrl) {
+    if (!mon || mon.deleted === true || (!includeHidden && mon.hidden) || !imageUrl) {
       close();
       return;
     }

@@ -110,7 +110,7 @@
         </div>
 
         <div class="admin-header__actions">
-          <a id="admin-bachelormons-badge" class="bachelormon-count-pill" href="#admin-bachelormons-section" title="Jump to Bachelormons moderation">
+          <a id="admin-bachelormons-badge" class="bachelormon-count-pill" href="#admin-bachelormons-section" title="Switch to Bachelormons moderation">
             <span class="bachelormon-count-pill__dot" aria-hidden="true"></span>
             <span id="admin-bachelormons-badge-text">0 Bachelormons</span>
           </a>
@@ -146,7 +146,46 @@
         </div>
       </section>
 
-      <section aria-labelledby="admin-derbomons-heading">
+      <div id="admin-section-tabs" class="admin-section-tabs" role="tablist" aria-label="Admin moderation sections">
+        <button
+          id="admin-tab-derbomons"
+          class="admin-section-tab admin-section-tab--derbomons admin-section-tab--active"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="admin-derbomons-section"
+        >
+          <svg class="admin-section-tab__icon" viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="16" cy="16" r="14" fill="#ffffff" stroke="#1e293b" stroke-width="2.5"></circle>
+            <path d="M2.5 16 A13.5 13.5 0 0 1 29.5 16 Z" fill="#ef4444" stroke="#1e293b" stroke-width="2.5"></path>
+            <line x1="2" y1="16" x2="30" y2="16" stroke="#1e293b" stroke-width="2.5"></line>
+            <circle cx="16" cy="16" r="4.5" fill="#ffffff" stroke="#1e293b" stroke-width="2.5"></circle>
+          </svg>
+          <span>Derbomons</span>
+          <span id="admin-tab-derbomons-count" class="admin-section-tab__count">15</span>
+        </button>
+        <button
+          id="admin-tab-bachelormons"
+          class="admin-section-tab admin-section-tab--bachelormons"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="admin-bachelormons-section"
+        >
+          <svg class="admin-section-tab__icon" viewBox="0 0 32 32" aria-hidden="true">
+            <circle cx="16" cy="16" r="14" fill="#ffffff" stroke="#1e293b" stroke-width="2.5"></circle>
+            <path d="M2.5 16 A13.5 13.5 0 0 1 29.5 16 Z" fill="#0ea5e9" stroke="#1e293b" stroke-width="2.5"></path>
+            <path d="M7 6.5 L12.2 12 L9.4 13.8 L5 8.8 Z" fill="#ec4899"></path>
+            <path d="M25 6.5 L19.8 12 L22.6 13.8 L27 8.8 Z" fill="#ec4899"></path>
+            <line x1="2" y1="16" x2="30" y2="16" stroke="#1e293b" stroke-width="2.5"></line>
+            <circle cx="16" cy="16" r="4.5" fill="#ffffff" stroke="#1e293b" stroke-width="2.5"></circle>
+          </svg>
+          <span>Bachelormons</span>
+          <span id="admin-tab-bachelormons-count" class="admin-section-tab__count">0</span>
+        </button>
+      </div>
+
+      <section id="admin-derbomons-section" class="admin-section-panel" role="tabpanel" aria-labelledby="admin-tab-derbomons">
         <div class="admin-section-header">
           <h2 id="admin-derbomons-heading" class="admin-section-title">Official Derbomons (15)</h2>
           <p class="admin-section-subtitle">
@@ -161,16 +200,14 @@
         <div id="admin-grid" class="admin-grid"></div>
       </section>
 
-      <hr class="board-divider" aria-hidden="true">
-
-      <section id="admin-bachelormons-section" class="admin-bachelormons-section" aria-labelledby="admin-bachelormons-heading">
+      <section id="admin-bachelormons-section" class="admin-section-panel admin-bachelormons-section" role="tabpanel" aria-labelledby="admin-tab-bachelormons" hidden>
         <div class="admin-section-header">
           <div class="admin-section-title-row">
             <h2 id="admin-bachelormons-heading" class="admin-section-title">Bachelormons — Moderation</h2>
             <span id="admin-bachelormons-stats" class="board-section__count">0 active • 0 hidden</span>
           </div>
           <p class="admin-section-subtitle">
-            Guest-submitted funny pics (newest first). Removing from site hides a card from /derbomon while preserving the Firestore record and both original/web photos in Firebase.
+            Guest-submitted funny pics (newest first). Hide toggles visibility on /derbomon in one tap; Delete removes a card from both /derbomon and /derbomonadmin while keeping the Firestore record and original/web photos archived in Firebase.
           </p>
         </div>
 

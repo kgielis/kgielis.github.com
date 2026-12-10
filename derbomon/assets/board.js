@@ -53,7 +53,7 @@ function initBoard() {
   const blobUrls = new BlobUrlManager();
   const bachelormonBlobUrls = new BlobUrlManager();
   const toaster = createToaster();
-  const lightbox = createLightbox();
+  const lightbox = createLightbox({ showActions: false });
 
   const fileInput = el('input', {
     type: 'file',
@@ -358,7 +358,6 @@ function initBoard() {
                 derbomon,
                 tile,
                 imageUrl,
-                onReplace: isLocked ? null : () => openPickerFor(derbomon.id),
               }),
           },
           [
@@ -548,7 +547,9 @@ function initBoard() {
   }
 
   function renderBachelormons() {
-    const visible = bachelormons.filter((mon) => mon && mon.hidden !== true);
+    const visible = bachelormons.filter(
+      (mon) => mon && mon.hidden !== true && mon.deleted !== true
+    );
 
     if (bachelormonCountEl) {
       bachelormonCountEl.textContent =
@@ -591,10 +592,7 @@ function initBoard() {
     const progress = computeProgress(tilesById);
     renderTracker(progress);
     renderGrid();
-    lightbox.sync(tilesById, (tile) => blobUrls.resolve(tile), {
-      getReplaceHandler: (derbomon, tile) =>
-        tile.locked ? null : () => openPickerFor(derbomon.id),
-    });
+    lightbox.sync(tilesById, (tile) => blobUrls.resolve(tile));
   }
 
   async function refreshFromStorage() {
