@@ -101,6 +101,16 @@ export class StorageAdapter {
   }
 
   /**
+   * Archive (soft-delete from both public board and admin portal) by setting
+   * `deleted: true`, `deletedAt`, `hidden: true`, and `hiddenAt`.
+   * Never deletes Firestore records or Cloud Storage files.
+   * @param {string} _monId
+   */
+  async archiveBachelormon(_monId) {
+    throw new Error('StorageAdapter.archiveBachelormon() must be implemented.');
+  }
+
+  /**
    * Subscribe to real-time Bachelormon updates (sorted newest first).
    * @param {(bachelormons: Array<Record<string, unknown>>) => void} _listener
    * @param {(error: Error) => void} [_onError]

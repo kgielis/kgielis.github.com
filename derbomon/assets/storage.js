@@ -93,6 +93,8 @@ function normalizeBachelormonRecord(stored) {
     caption: typeof stored.caption === 'string' ? stored.caption : '',
     hidden: Boolean(stored.hidden),
     hiddenAt: stored.hiddenAt ?? null,
+    deleted: Boolean(stored.deleted),
+    deletedAt: stored.deletedAt ?? null,
     createdAt: stored.createdAt ?? null,
     displayBlob,
     originalBlob,
@@ -530,6 +532,8 @@ export class IndexedDBAdapter extends StorageAdapter {
       caption,
       hidden: false,
       hiddenAt: null,
+      deleted: false,
+      deletedAt: null,
       createdAt: now,
       displayBlob,
       originalBlob: origBlob,
@@ -592,6 +596,53 @@ export class IndexedDBAdapter extends StorageAdapter {
             ...existing,
             hidden: nextHidden,
             hiddenAt: nextHidden ? new Date().toISOString() : null,
+          };
+
+          const putReq = store.put(nextRecord);
+          putReq.onsuccess = () => setResult(normalizeBachelormonRecord(nextRecord));
+        };
+      },
+      BACHELORMON_STORE_NAME
+    ).catch((err) => {
+      if (missingError) {
+        throw missingError;
+      }
+      throw err;
+    });
+
+    if (missingError) {
+      throw missingError;
+    }
+
+    this._broadcastBachelormonChange(monId);
+    await this._notifyBachelormonListeners();
+    return updated;
+  }
+
+  async archiveBachelormon(monId) {
+    assertValidBachelormonId(monId);
+
+    let missingError = null;
+    const updated = await this._runTransaction(
+      'readwrite',
+      (store, setResult, tx) => {
+        const getReq = store.get(monId);
+        getReq.onsuccess = () => {
+          const existing = getReq.result;
+          if (!existing) {
+            missingError = new StorageValidationError(`Bachelormon "${monId}" was not found.`);
+            tx.abort();
+            return;
+          }
+
+          // Archive from both /derbomon and /derbomonadmin — keep the record and both blobs intact.
+          const nowIso = new Date().toISOString();
+          const nextRecord = {
+            ...existing,
+            deleted: true,
+            deletedAt: nowIso,
+            hidden: true,
+            hiddenAt: nowIso,
           };
 
           const putReq = store.put(nextRecord);

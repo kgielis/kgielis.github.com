@@ -593,9 +593,14 @@ function startAdminSession({ toaster, lightbox, confirmDialog }) {
     }
   }
 
+  function getModeratedBachelormons() {
+    return bachelormons.filter((mon) => mon && mon.deleted !== true);
+  }
+
   function renderBachelormonHeaderAndTabs() {
-    const activeCount = bachelormons.filter((mon) => mon && mon.hidden !== true).length;
-    const hiddenCount = bachelormons.length - activeCount;
+    const moderated = getModeratedBachelormons();
+    const activeCount = moderated.filter((mon) => mon.hidden !== true).length;
+    const hiddenCount = moderated.length - activeCount;
 
     if (bachelormonBadgeTextEl) {
       bachelormonBadgeTextEl.textContent =
@@ -603,7 +608,7 @@ function startAdminSession({ toaster, lightbox, confirmDialog }) {
     }
 
     if (tabBachelormonsCountEl) {
-      tabBachelormonsCountEl.textContent = String(bachelormons.length);
+      tabBachelormonsCountEl.textContent = String(moderated.length);
     }
 
     if (bachelormonStatsEl) {
@@ -615,7 +620,7 @@ function startAdminSession({ toaster, lightbox, confirmDialog }) {
     }
 
     const counts = {
-      all: bachelormons.length,
+      all: moderated.length,
       visible: activeCount,
       hidden: hiddenCount,
     };
@@ -718,7 +723,7 @@ function startAdminSession({ toaster, lightbox, confirmDialog }) {
           className: 'ctrl-btn ctrl-btn--restore',
           disabled: isBusy,
           title: 'Show this Bachelormon on /derbomon again',
-          text: '↩ Restore to site',
+          text: '↩ Restore',
           onClick: () =>
             runBachelormonAction(
               mon,
@@ -728,28 +733,44 @@ function startAdminSession({ toaster, lightbox, confirmDialog }) {
         })
       : el('button', {
           type: 'button',
-          className: 'ctrl-btn ctrl-btn--remove',
+          className: 'ctrl-btn ctrl-btn--hide',
           disabled: isBusy,
-          title: 'Hide from /derbomon without deleting photos from Firebase',
-          text: '🗑 Remove from site',
-          onClick: async () => {
-            const confirmed = await confirmDialog.confirm({
-              title: `Remove "${mon.name}" from site?`,
-              message: isLocalDriver
-                ? 'This hides the Bachelormon from /derbomon while keeping the record and both web/original photos intact in local storage. You can restore it anytime.'
-                : 'This hides the Bachelormon from /derbomon while keeping the Firestore record and both original & web photos intact in Firebase. You can restore it anytime.',
-              confirmLabel: 'Remove from site',
-            });
-            if (!confirmed) {
-              return;
-            }
-            await runBachelormonAction(
+          title: 'Hide from /derbomon (reversible anytime)',
+          text: 'Hide',
+          onClick: () =>
+            runBachelormonAction(
               mon,
               () => storage.setBachelormonHidden(mon.id, true),
-              `${mon.name} hidden from /derbomon (original kept intact).`
-            );
-          },
+              `${mon.name} hidden from /derbomon.`
+            ),
         });
+
+    const deleteBtn = el('button', {
+      type: 'button',
+      className: 'ctrl-btn ctrl-btn--remove',
+      disabled: isBusy,
+      title: 'Delete from /derbomon and /derbomonadmin (keeps photo archived in Firebase)',
+      text: '🗑 Delete',
+      onClick: async () => {
+        const confirmed = await confirmDialog.confirm({
+          title: `Delete "${mon.name}" from the admin portal?`,
+          message: isLocalDriver
+            ? 'This removes the Bachelormon from both /derbomon and /derbomonadmin while keeping the record and original photo saved in local storage.'
+            : 'This removes the Bachelormon from both /derbomon and /derbomonadmin while keeping the Firestore record and both original & web photos saved in Firebase.',
+          confirmLabel: 'Delete',
+        });
+        if (!confirmed) {
+          return;
+        }
+        await runBachelormonAction(
+          mon,
+          () => storage.archiveBachelormon(mon.id),
+          isLocalDriver
+            ? `${mon.name} deleted from portal (archived in local storage).`
+            : `${mon.name} deleted from portal (archived in Firebase).`
+        );
+      },
+    });
 
     const hasOriginal = Boolean(mon.originalBlob || mon.originalUrl || hasPhoto);
     const openOriginalBtn = el('button', {
@@ -812,7 +833,7 @@ function startAdminSession({ toaster, lightbox, confirmDialog }) {
             }),
             el('span', { text: metaParts.join(' • ') }),
           ]),
-          el('div', { className: 'admin-controls__download' }, [toggleVisibilityBtn]),
+          el('div', { className: 'admin-controls__secondary' }, [toggleVisibilityBtn, deleteBtn]),
           el('div', { className: 'admin-controls__secondary' }, [openOriginalBtn, downloadBtn]),
         ]),
       ]
@@ -824,15 +845,16 @@ function startAdminSession({ toaster, lightbox, confirmDialog }) {
       return;
     }
 
-    bachelormonBlobUrls.prune(bachelormons.map((mon) => mon.id));
+    const moderated = getModeratedBachelormons();
+    bachelormonBlobUrls.prune(moderated.map((mon) => mon.id));
 
-    const filtered = bachelormons.filter((mon) =>
+    const filtered = moderated.filter((mon) =>
       matchesBachelormonFilter(mon, activeBachelormonFilter)
     );
 
     if (filtered.length === 0) {
       const emptyMessage =
-        bachelormons.length === 0
+        moderated.length === 0
           ? 'No Bachelormons have been submitted yet.'
           : activeBachelormonFilter === 'hidden'
             ? 'No hidden Bachelormons right now.'
@@ -854,11 +876,15 @@ function startAdminSession({ toaster, lightbox, confirmDialog }) {
   function renderBachelormonsAll() {
     renderBachelormonHeaderAndTabs();
     renderBachelormonGrid();
-    lightbox.syncBachelormons(bachelormons, (mon) => bachelormonBlobUrls.resolve(mon), {
-      includeHidden: true,
-      getOpenOriginalHandler: (mon) => () => triggerBachelormonOpenOriginal(mon),
-      getDownloadHandler: (mon) => () => triggerBachelormonDownload(mon),
-    });
+    lightbox.syncBachelormons(
+      getModeratedBachelormons(),
+      (mon) => bachelormonBlobUrls.resolve(mon),
+      {
+        includeHidden: true,
+        getOpenOriginalHandler: (mon) => () => triggerBachelormonOpenOriginal(mon),
+        getDownloadHandler: (mon) => () => triggerBachelormonDownload(mon),
+      }
+    );
   }
 
   function renderAll() {

@@ -1749,6 +1749,12 @@ textarea:focus-visible,
   border-color: #cbd5e1;
 }
 
+.ctrl-btn--hide:hover:not(:disabled) {
+  background: #fef3c7;
+  color: #78350f;
+  border-color: #b45309;
+}
+
 .ctrl-btn--restore {
   background: #dcfce7;
   color: #14532d;

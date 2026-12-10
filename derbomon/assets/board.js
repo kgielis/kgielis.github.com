@@ -547,7 +547,9 @@ function initBoard() {
   }
 
   function renderBachelormons() {
-    const visible = bachelormons.filter((mon) => mon && mon.hidden !== true);
+    const visible = bachelormons.filter(
+      (mon) => mon && mon.hidden !== true && mon.deleted !== true
+    );
 
     if (bachelormonCountEl) {
       bachelormonCountEl.textContent =

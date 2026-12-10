@@ -836,7 +836,7 @@ export function createLightbox({ showActions = true } = {}) {
       ? bachelormons.find((entry) => entry.id === activeBachelormonId)
       : null;
     const imageUrl = mon ? resolveUrl(mon) : null;
-    if (!mon || (!includeHidden && mon.hidden) || !imageUrl) {
+    if (!mon || mon.deleted === true || (!includeHidden && mon.hidden) || !imageUrl) {
       close();
       return;
     }
