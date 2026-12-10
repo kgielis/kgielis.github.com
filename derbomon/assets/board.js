@@ -80,7 +80,8 @@ function initBoard() {
   const fileInput = el('input', {
     type: 'file',
     accept: 'image/*',
-    className: 'sr-only',
+    className: 'file-input-hidden',
+    tabindex: '-1',
     'aria-label': 'Upload Derbomon photo',
   });
   document.body.appendChild(fileInput);

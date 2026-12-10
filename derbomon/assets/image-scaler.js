@@ -139,7 +139,13 @@ async function decodeImageSource(file) {
     const img = await new Promise((resolve, reject) => {
       const image = new Image();
       image.onload = () => resolve(image);
-      image.onerror = () => reject(new ImageScaleError('DECODE_FAILED', 'Could not decode image.'));
+      image.onerror = () =>
+        reject(
+          new ImageScaleError(
+            'DECODE_FAILED',
+            'Could not read that photo. Please try a JPG, PNG, or WebP image.'
+          )
+        );
       image.src = objectUrl;
     });
 

@@ -953,7 +953,8 @@ export function createBachelormonModal({
     id: 'bachelormon-photo-input',
     type: 'file',
     accept: 'image/*',
-    className: 'sr-only',
+    className: 'file-input-hidden',
+    tabindex: '-1',
   });
 
   const previewImg = el('img', {
