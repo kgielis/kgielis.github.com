@@ -1613,6 +1613,91 @@ textarea:focus-visible,
   background: #0284c7;
 }
 
+.admin-section-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 20px;
+  padding: 6px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 2.5px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 4px 0 rgba(30, 36, 48, 0.12);
+}
+
+.admin-section-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 16px;
+  border-radius: 11px;
+  border: 2px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.admin-section-tab__icon {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.admin-section-tab__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgba(30, 36, 48, 0.1);
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.admin-section-tab--derbomons:hover:not(.admin-section-tab--active) {
+  background: #fef9c3;
+}
+
+.admin-section-tab--bachelormons:hover:not(.admin-section-tab--active) {
+  background: #e0f2fe;
+}
+
+.admin-section-tab--derbomons.admin-section-tab--active {
+  background: linear-gradient(155deg, #fde047, var(--card-yellow));
+  border-color: var(--ink);
+  color: var(--ink);
+  box-shadow: 0 3px 0 rgba(30, 36, 48, 0.14);
+}
+
+.admin-section-tab--derbomons.admin-section-tab--active .admin-section-tab__count {
+  background: rgba(30, 36, 48, 0.14);
+}
+
+.admin-section-tab--bachelormons.admin-section-tab--active {
+  background: linear-gradient(135deg, #38bdf8, #0284c7);
+  border-color: var(--ink);
+  color: #ffffff;
+  box-shadow: 0 3px 0 rgba(30, 36, 48, 0.14);
+}
+
+.admin-section-tab--bachelormons.admin-section-tab--active .admin-section-tab__count {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.admin-section-panel[hidden] {
+  display: none;
+}
+
 .admin-section-header {
   display: flex;
   flex-direction: column;
@@ -2318,6 +2403,31 @@ textarea:focus-visible,
 
   .admin-grid {
     grid-template-columns: 1fr;
+  }
+
+  .admin-section-tabs {
+    gap: 6px;
+    padding: 5px;
+    margin-bottom: 16px;
+  }
+
+  .admin-section-tab {
+    min-height: 44px;
+    padding: 8px 10px;
+    gap: 6px;
+    font-size: 0.92rem;
+  }
+
+  .admin-section-tab__icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .admin-section-tab__count {
+    min-width: 22px;
+    height: 20px;
+    padding: 0 6px;
+    font-size: 0.75rem;
   }
 
   .admin-summary-grid {

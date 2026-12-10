@@ -86,6 +86,13 @@ function startAdminSession({ toaster, lightbox, confirmDialog }) {
   const progressSubEl = document.getElementById('admin-progress-sub');
   const tabsEl = document.getElementById('admin-filter-tabs');
   const gridEl = document.getElementById('admin-grid');
+  const derbomonsSectionEl = document.getElementById('admin-derbomons-section');
+  const bachelormonsSectionEl = document.getElementById('admin-bachelormons-section');
+  const tabDerbomonsEl = document.getElementById('admin-tab-derbomons');
+  const tabBachelormonsEl = document.getElementById('admin-tab-bachelormons');
+  const tabDerbomonsCountEl = document.getElementById('admin-tab-derbomons-count');
+  const tabBachelormonsCountEl = document.getElementById('admin-tab-bachelormons-count');
+  const bachelormonBadgeEl = document.getElementById('admin-bachelormons-badge');
   const bachelormonBadgeTextEl = document.getElementById('admin-bachelormons-badge-text');
   const bachelormonStatsEl = document.getElementById('admin-bachelormons-stats');
   const bachelormonTabsEl = document.getElementById('admin-bachelormon-tabs');
@@ -99,6 +106,56 @@ function startAdminSession({ toaster, lightbox, confirmDialog }) {
   }
 
   let active = true;
+  let activeSection =
+    window.location.hash === '#admin-bachelormons-section' ? 'bachelormons' : 'derbomons';
+
+  function setActiveSection(nextSection, { focusTab = false } = {}) {
+    activeSection = nextSection === 'bachelormons' ? 'bachelormons' : 'derbomons';
+    const isDerbomons = activeSection === 'derbomons';
+
+    if (tabDerbomonsEl) {
+      tabDerbomonsEl.classList.toggle('admin-section-tab--active', isDerbomons);
+      tabDerbomonsEl.setAttribute('aria-selected', String(isDerbomons));
+      if (focusTab && isDerbomons) {
+        tabDerbomonsEl.focus();
+      }
+    }
+    if (tabBachelormonsEl) {
+      tabBachelormonsEl.classList.toggle('admin-section-tab--active', !isDerbomons);
+      tabBachelormonsEl.setAttribute('aria-selected', String(!isDerbomons));
+      if (focusTab && !isDerbomons) {
+        tabBachelormonsEl.focus();
+      }
+    }
+    if (derbomonsSectionEl) {
+      derbomonsSectionEl.hidden = !isDerbomons;
+    }
+    if (bachelormonsSectionEl) {
+      bachelormonsSectionEl.hidden = isDerbomons;
+    }
+  }
+
+  const onDerbomonsTabClick = () => setActiveSection('derbomons');
+  const onBachelormonsTabClick = () => setActiveSection('bachelormons');
+  const onBachelormonBadgeClick = (event) => {
+    event.preventDefault();
+    setActiveSection('bachelormons');
+    tabBachelormonsEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  const onSectionHashChange = () => {
+    if (window.location.hash === '#admin-bachelormons-section') {
+      setActiveSection('bachelormons');
+    }
+  };
+
+  if (tabDerbomonsCountEl) {
+    tabDerbomonsCountEl.textContent = String(DERBOMONS.length);
+  }
+  tabDerbomonsEl?.addEventListener('click', onDerbomonsTabClick);
+  tabBachelormonsEl?.addEventListener('click', onBachelormonsTabClick);
+  bachelormonBadgeEl?.addEventListener('click', onBachelormonBadgeClick);
+  window.addEventListener('hashchange', onSectionHashChange);
+  setActiveSection(activeSection);
   const storage = createStorageAdapter();
   const isLocalDriver = storage.driverName === 'indexeddb';
   if (syncLabelEl) {
@@ -545,6 +602,10 @@ function startAdminSession({ toaster, lightbox, confirmDialog }) {
         activeCount === 1 ? '1 Bachelormon' : `${activeCount} Bachelormons`;
     }
 
+    if (tabBachelormonsCountEl) {
+      tabBachelormonsCountEl.textContent = String(bachelormons.length);
+    }
+
     if (bachelormonStatsEl) {
       bachelormonStatsEl.textContent = `${activeCount} active • ${hiddenCount} hidden`;
     }
@@ -884,6 +945,10 @@ function startAdminSession({ toaster, lightbox, confirmDialog }) {
       return;
     }
     active = false;
+    tabDerbomonsEl?.removeEventListener('click', onDerbomonsTabClick);
+    tabBachelormonsEl?.removeEventListener('click', onBachelormonsTabClick);
+    bachelormonBadgeEl?.removeEventListener('click', onBachelormonBadgeClick);
+    window.removeEventListener('hashchange', onSectionHashChange);
     unsubscribe();
     unsubscribeBachelormons();
     blobUrls.dispose();
