@@ -1,0 +1,163 @@
+rules_version = '2';
+
+// Cloud Firestore Security Rules for derbomon-krakau
+// Deploy: firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isValidTileId(tileId) {
+      return tileId in [
+        'jellechu',
+        'derbasaur',
+        'jellepuff',
+        'derbduck',
+        'derbkarp',
+        'derbizard',
+        'jelletwo',
+        'slowderb',
+        'derblax',
+        'derbtoise',
+        'jellemander',
+        'jellengar',
+        'derbchamp',
+        'derbados',
+        'jellebuff'
+      ];
+    }
+
+    function isNullableString(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+
+    function isNullableSize(val) {
+      return val == null || (val is int && val >= 0 && val <= 26214400);
+    }
+
+    function isValidTileSchema(data) {
+      return data.keys().hasOnly([
+          'status',
+          'locked',
+          'webUrl',
+          'webPath',
+          'originalUrl',
+          'originalPath',
+          'originalFilename',
+          'originalMimeType',
+          'originalSizeBytes',
+          'updatedAt'
+        ])
+        && data.status in ['empty', 'pending', 'validated', 'invalidated']
+        && data.locked is bool
+        && isNullableString(data.webUrl, 2048)
+        && isNullableString(data.webPath, 512)
+        && isNullableString(data.originalUrl, 2048)
+        && isNullableString(data.originalPath, 512)
+        && isNullableString(data.originalFilename, 256)
+        && isNullableString(data.originalMimeType, 128)
+        && isNullableSize(data.originalSizeBytes)
+        && (data.updatedAt == null || data.updatedAt is timestamp);
+    }
+
+    function photoFieldsUnchanged() {
+      return request.resource.data.webUrl == resource.data.webUrl
+        && request.resource.data.webPath == resource.data.webPath
+        && request.resource.data.originalUrl == resource.data.originalUrl
+        && request.resource.data.originalPath == resource.data.originalPath;
+    }
+
+    function isValidBachelormonId(monId) {
+      return monId.matches('^[a-zA-Z0-9_-]{8,64}$');
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isValidBachelormonCreate(data) {
+      return data.keys().hasOnly([
+          'name',
+          'caption',
+          'hidden',
+          'hiddenAt',
+          'webUrl',
+          'webPath',
+          'originalUrl',
+          'originalPath',
+          'originalFilename',
+          'originalMimeType',
+          'originalSizeBytes',
+          'createdAt'
+        ])
+        && data.keys().hasAll([
+          'name',
+          'caption',
+          'hidden',
+          'hiddenAt',
+          'webUrl',
+          'webPath',
+          'originalUrl',
+          'originalPath',
+          'originalFilename',
+          'originalMimeType',
+          'originalSizeBytes',
+          'createdAt'
+        ])
+        && isNonEmptyString(data.name, 60)
+        && data.caption is string && data.caption.size() <= 200
+        && data.hidden == false
+        && data.hiddenAt == null
+        && isNonEmptyString(data.webUrl, 2048)
+        && isNonEmptyString(data.webPath, 512)
+        && isNonEmptyString(data.originalUrl, 2048)
+        && isNonEmptyString(data.originalPath, 512)
+        && isNonEmptyString(data.originalFilename, 256)
+        && isNonEmptyString(data.originalMimeType, 128)
+        && data.originalSizeBytes is int
+        && data.originalSizeBytes > 0
+        && data.originalSizeBytes <= 26214400
+        && data.createdAt == request.time;
+    }
+
+    function isValidBachelormonHiddenUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden', 'hiddenAt'])
+        && request.resource.data.hidden is bool
+        && (
+          (request.resource.data.hidden == true && request.resource.data.hiddenAt is timestamp)
+          || (request.resource.data.hidden == false && request.resource.data.hiddenAt == null)
+        );
+    }
+
+    match /derbomons/{tileId} {
+      // Allows single-document reads and bounded `where(documentId(), 'in', VALID_IDS)` queries.
+      allow read: if isValidTileId(tileId);
+
+      allow create: if isValidTileId(tileId)
+        && isValidTileSchema(request.resource.data);
+
+      // Block replacing webUrl/originalUrl while the tile is locked.
+      // Admin portal remains login-free and can unlock, validate, invalidate, or reset status.
+      allow update: if isValidTileId(tileId)
+        && isValidTileSchema(request.resource.data)
+        && (!resource.data.locked || photoFieldsUnchanged());
+
+      allow delete: if false;
+    }
+
+    match /bachelormons/{monId} {
+      // Public board filters `hidden !== true` client-side; admin sees all for moderation/restore.
+      allow read: if true;
+
+      allow create: if isValidBachelormonId(monId)
+        && isValidBachelormonCreate(request.resource.data);
+
+      // Only soft-delete / restore (`hidden` and `hiddenAt`) may be updated; original record stays intact.
+      allow update: if isValidBachelormonId(monId)
+        && isValidBachelormonHiddenUpdate();
+
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

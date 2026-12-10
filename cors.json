@@ -1,0 +1,22 @@
+[
+  {
+    "origin": [
+      "https://www.karstengielis.be",
+      "https://karstengielis.be",
+      "https://kgielis.github.io",
+      "http://localhost:8000",
+      "http://localhost:8080",
+      "http://localhost:3000",
+      "http://127.0.0.1:8000",
+      "http://127.0.0.1:8080"
+    ],
+    "method": ["GET", "HEAD"],
+    "responseHeader": [
+      "Content-Type",
+      "Content-Disposition",
+      "Content-Length",
+      "ETag"
+    ],
+    "maxAgeSeconds": 3600
+  }
+]

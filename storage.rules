@@ -1,0 +1,83 @@
+rules_version = '2';
+
+// Firebase Cloud Storage Security Rules for derbomon-krakau.firebasestorage.app
+// Deploy: firebase deploy --only storage
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isValidTileId(tileId) {
+      return tileId in [
+        'jellechu',
+        'derbasaur',
+        'jellepuff',
+        'derbduck',
+        'derbkarp',
+        'derbizard',
+        'jelletwo',
+        'slowderb',
+        'derblax',
+        'derbtoise',
+        'jellemander',
+        'jellengar',
+        'derbchamp',
+        'derbados',
+        'jellebuff'
+      ];
+    }
+
+    function isTileLocked(tileId) {
+      return firestore.exists(/databases/(default)/documents/derbomons/$(tileId))
+        && firestore.get(/databases/(default)/documents/derbomons/$(tileId)).data.locked == true;
+    }
+
+    function isValidBachelormonId(monId) {
+      return monId.matches('^[a-zA-Z0-9_-]{8,64}$');
+    }
+
+    function isValidImageUpload(maxBytes) {
+      return request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= maxBytes
+        && request.resource.contentType != null
+        && request.resource.contentType.matches('image/.*')
+        && request.resource.contentType != 'image/svg+xml';
+    }
+
+    // Web-optimized copies (<= 2 MB); no deletes/overwrites to preserve full weekend archive.
+    match /derbomon/{tileId}/web/{fileName} {
+      allow get: if isValidTileId(tileId);
+      allow create: if isValidTileId(tileId)
+        && !isTileLocked(tileId)
+        && isValidImageUpload(2 * 1024 * 1024);
+      allow update, delete: if false;
+    }
+
+    // Untouched full-resolution originals (<= 25 MB); no deletes/overwrites.
+    match /derbomon/{tileId}/original/{fileName} {
+      allow get: if isValidTileId(tileId);
+      allow create: if isValidTileId(tileId)
+        && !isTileLocked(tileId)
+        && isValidImageUpload(25 * 1024 * 1024);
+      allow update, delete: if false;
+    }
+
+    // Bachelormons: web-optimized copies (<= 2 MB); append-only (no overwrites or deletes).
+    match /bachelormon/{monId}/web/{fileName} {
+      allow get: if isValidBachelormonId(monId);
+      allow create: if isValidBachelormonId(monId)
+        && isValidImageUpload(2 * 1024 * 1024);
+      allow update, delete: if false;
+    }
+
+    // Bachelormons: untouched full-resolution originals (<= 25 MB); append-only (no overwrites or deletes).
+    match /bachelormon/{monId}/original/{fileName} {
+      allow get: if isValidBachelormonId(monId);
+      allow create: if isValidBachelormonId(monId)
+        && isValidImageUpload(25 * 1024 * 1024);
+      allow update, delete: if false;
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
