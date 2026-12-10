@@ -11,6 +11,7 @@ import {
   createCameraIcon,
   createConfirmDialog,
   createExpandIcon,
+  createGreatBallIcon,
   createLightbox,
   createPokeballIcon,
   createTileBadgeCluster,
@@ -19,7 +20,9 @@ import {
   el,
   formatBytes,
   formatShortTime,
+  formatTimestamp,
   getStatusDisplayText,
+  openOriginalPhoto,
 } from './ui.js';
 
 const FILTERS = Object.freeze([
@@ -29,6 +32,35 @@ const FILTERS = Object.freeze([
   { id: TILE_STATUS.INVALIDATED, label: 'Invalidated' },
   { id: TILE_STATUS.EMPTY, label: 'Empty' },
 ]);
+
+const BACHELORMON_FILTERS = Object.freeze([
+  { id: 'all', label: 'All' },
+  { id: 'visible', label: 'Visible' },
+  { id: 'hidden', label: 'Hidden' },
+]);
+
+function matchesBachelormonFilter(mon, filterId) {
+  if (filterId === 'visible') {
+    return mon.hidden !== true;
+  }
+  if (filterId === 'hidden') {
+    return mon.hidden === true;
+  }
+  return true;
+}
+
+function bachelormonDownloadMeta(mon) {
+  const safeSlug = String(mon?.name || mon?.id || 'bachelormon')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 32) || mon.id;
+  return {
+    id: mon.id,
+    name: mon.name,
+    downloadPrefix: `bachelormon-${safeSlug}`,
+  };
+}
 
 function matchesFilter(tile, filterId) {
   if (filterId === 'all') {
@@ -48,6 +80,10 @@ function initAdmin() {
   const progressSubEl = document.getElementById('admin-progress-sub');
   const tabsEl = document.getElementById('admin-filter-tabs');
   const gridEl = document.getElementById('admin-grid');
+  const bachelormonBadgeTextEl = document.getElementById('admin-bachelormons-badge-text');
+  const bachelormonStatsEl = document.getElementById('admin-bachelormons-stats');
+  const bachelormonTabsEl = document.getElementById('admin-bachelormon-tabs');
+  const bachelormonGridEl = document.getElementById('admin-bachelormon-grid');
   const syncPillEl = document.getElementById('admin-sync-pill');
   const syncLabelEl = document.getElementById('admin-sync-label');
   const boardLinkEl = document.getElementById('admin-board-link');
@@ -69,14 +105,19 @@ function initAdmin() {
   }
 
   const blobUrls = new BlobUrlManager();
+  const bachelormonBlobUrls = new BlobUrlManager();
   const toaster = createToaster();
   const lightbox = createLightbox();
   const confirmDialog = createConfirmDialog();
 
   let tilesById = {};
+  let bachelormons = [];
   let activeFilter = 'all';
+  let activeBachelormonFilter = 'all';
   const busyIds = new Set();
   const downloadingIds = new Set();
+  const bachelormonBusyIds = new Set();
+  const bachelormonDownloadingIds = new Set();
 
   async function runTileAction(derbomon, actionFn, successMsg) {
     if (busyIds.has(derbomon.id)) {
@@ -405,7 +446,7 @@ function initAdmin() {
           el('div', { className: 'derbo-card__header' }, [
             el('div', { className: 'derbo-card__title-group' }, [
               createPokeballIcon(),
-              el('h2', {
+              el('h3', {
                 className: 'derbo-card__name',
                 text: `#${String(derbomon.number).padStart(2, '0')} ${derbomon.name}`,
               }),
@@ -444,6 +485,317 @@ function initAdmin() {
     gridEl.replaceChildren(...filtered.map((derbomon) => buildReviewCard(derbomon)));
   }
 
+  async function runBachelormonAction(mon, actionFn, successMsg) {
+    if (bachelormonBusyIds.has(mon.id)) {
+      return;
+    }
+    bachelormonBusyIds.add(mon.id);
+    renderBachelormonGrid();
+
+    try {
+      await actionFn();
+      if (successMsg) {
+        toaster.show(successMsg, 'success');
+      }
+    } catch (error) {
+      toaster.show(error?.message || `Action failed for ${mon.name}.`, 'error');
+      await refreshBachelormonsFromStorage();
+    } finally {
+      bachelormonBusyIds.delete(mon.id);
+      renderBachelormonGrid();
+    }
+  }
+
+  async function triggerBachelormonDownload(mon) {
+    if (bachelormonDownloadingIds.has(mon.id)) {
+      return;
+    }
+    bachelormonDownloadingIds.add(mon.id);
+    renderBachelormonGrid();
+    try {
+      const started = await downloadOriginalPhoto(bachelormonDownloadMeta(mon), mon);
+      if (!started) {
+        toaster.show('No original image available for download.', 'error');
+      }
+    } catch (error) {
+      toaster.show(error?.message || `Failed to download ${mon.name} original.`, 'error');
+    } finally {
+      bachelormonDownloadingIds.delete(mon.id);
+      renderBachelormonGrid();
+    }
+  }
+
+  function triggerBachelormonOpenOriginal(mon) {
+    const opened = openOriginalPhoto(mon);
+    if (!opened) {
+      toaster.show('No original image available to open.', 'error');
+    }
+  }
+
+  function renderBachelormonHeaderAndTabs() {
+    const activeCount = bachelormons.filter((mon) => mon && mon.hidden !== true).length;
+    const hiddenCount = bachelormons.length - activeCount;
+
+    if (bachelormonBadgeTextEl) {
+      bachelormonBadgeTextEl.textContent =
+        activeCount === 1 ? '1 Bachelormon' : `${activeCount} Bachelormons`;
+    }
+
+    if (bachelormonStatsEl) {
+      bachelormonStatsEl.textContent = `${activeCount} active • ${hiddenCount} hidden`;
+    }
+
+    if (!bachelormonTabsEl) {
+      return;
+    }
+
+    const counts = {
+      all: bachelormons.length,
+      visible: activeCount,
+      hidden: hiddenCount,
+    };
+
+    bachelormonTabsEl.replaceChildren(
+      ...BACHELORMON_FILTERS.map((filter) => {
+        const isActive = activeBachelormonFilter === filter.id;
+        return el(
+          'button',
+          {
+            type: 'button',
+            role: 'tab',
+            'aria-selected': String(isActive),
+            className: isActive ? 'filter-tab filter-tab--active' : 'filter-tab',
+            onClick: () => {
+              activeBachelormonFilter = filter.id;
+              renderBachelormonHeaderAndTabs();
+              renderBachelormonGrid();
+            },
+          },
+          [
+            el('span', { text: filter.label }),
+            el('span', {
+              className: 'filter-tab__count',
+              text: String(counts[filter.id] ?? 0),
+            }),
+          ]
+        );
+      })
+    );
+  }
+
+  function buildBachelormonAdminCard(mon) {
+    const displayUrl = bachelormonBlobUrls.resolve(mon);
+    const hasPhoto = Boolean(displayUrl);
+    const isBusy = bachelormonBusyIds.has(mon.id);
+    const isDownloading = bachelormonDownloadingIds.has(mon.id);
+    const isHidden = mon.hidden === true;
+
+    const mediaChildren = [
+      hasPhoto
+        ? el(
+            'button',
+            {
+              type: 'button',
+              className: 'photo-slot-btn photo-slot-btn--filled',
+              'aria-label': `Preview ${mon.name} photo`,
+              onClick: () =>
+                lightbox.open({
+                  kind: 'bachelormon',
+                  bachelormon: mon,
+                  imageUrl: displayUrl,
+                  onOpenOriginal: () => triggerBachelormonOpenOriginal(mon),
+                  onDownloadOriginal: () => triggerBachelormonDownload(mon),
+                }),
+            },
+            [
+              el('img', {
+                className: 'photo-slot-img',
+                src: displayUrl,
+                alt: mon.caption ? `${mon.name} — ${mon.caption}` : mon.name,
+                loading: 'lazy',
+              }),
+              el('span', { className: 'expand-pill', 'aria-hidden': 'true' }, [
+                createExpandIcon(),
+              ]),
+            ]
+          )
+        : el('div', { className: 'photo-slot-btn photo-slot-btn--empty' }, [
+            createCameraIcon(),
+            el('span', { className: 'photo-slot__hint', text: 'Photo unavailable' }),
+          ]),
+    ];
+
+    if (isHidden) {
+      mediaChildren.push(
+        el('div', { className: 'tile-badges tile-badges--overlay' }, [
+          el('span', {
+            className: 'bachelormon-pill-badge bachelormon-pill-badge--hidden',
+            text: 'Hidden from site',
+          }),
+        ])
+      );
+    }
+
+    const metaParts = [];
+    if (mon.photoMeta?.originalSize) {
+      metaParts.push(`${formatBytes(mon.photoMeta.originalSize)} orig`);
+    }
+    if (mon.createdAt) {
+      metaParts.push(`Added ${formatTimestamp(mon.createdAt)}`);
+    }
+    if (isHidden && mon.hiddenAt) {
+      metaParts.push(`Hidden ${formatTimestamp(mon.hiddenAt)}`);
+    }
+
+    const toggleVisibilityBtn = isHidden
+      ? el('button', {
+          type: 'button',
+          className: 'ctrl-btn ctrl-btn--restore',
+          disabled: isBusy,
+          title: 'Show this Bachelormon on /derbomon again',
+          text: '↩ Restore to site',
+          onClick: () =>
+            runBachelormonAction(
+              mon,
+              () => storage.setBachelormonHidden(mon.id, false),
+              `${mon.name} restored to /derbomon.`
+            ),
+        })
+      : el('button', {
+          type: 'button',
+          className: 'ctrl-btn ctrl-btn--remove',
+          disabled: isBusy,
+          title: 'Hide from /derbomon without deleting photos from Firebase',
+          text: '🗑 Remove from site',
+          onClick: async () => {
+            const confirmed = await confirmDialog.confirm({
+              title: `Remove "${mon.name}" from site?`,
+              message: isLocalDriver
+                ? 'This hides the Bachelormon from /derbomon while keeping the record and both web/original photos intact in local storage. You can restore it anytime.'
+                : 'This hides the Bachelormon from /derbomon while keeping the Firestore record and both original & web photos intact in Firebase. You can restore it anytime.',
+              confirmLabel: 'Remove from site',
+            });
+            if (!confirmed) {
+              return;
+            }
+            await runBachelormonAction(
+              mon,
+              () => storage.setBachelormonHidden(mon.id, true),
+              `${mon.name} hidden from /derbomon (original kept intact).`
+            );
+          },
+        });
+
+    const hasOriginal = Boolean(mon.originalBlob || mon.originalUrl || hasPhoto);
+    const openOriginalBtn = el('button', {
+      type: 'button',
+      className: 'ctrl-btn ctrl-btn--download',
+      disabled: !hasOriginal || isBusy,
+      title: 'Open untouched full-resolution original in a new tab',
+      text: '↗ Open original',
+      onClick: () => triggerBachelormonOpenOriginal(mon),
+    });
+
+    const downloadBtn = el('button', {
+      type: 'button',
+      className: 'ctrl-btn ctrl-btn--download',
+      disabled: !hasOriginal || isBusy || isDownloading,
+      title: 'Download untouched full-resolution original photo',
+      text: isDownloading ? '⬇ Downloading…' : '⬇ Download original',
+      onClick: () => triggerBachelormonDownload(mon),
+    });
+
+    const cardClasses = ['admin-card', 'admin-card--bachelormon'];
+    if (isHidden) {
+      cardClasses.push('admin-card--bachelormon-hidden');
+    }
+
+    return el(
+      'article',
+      {
+        className: cardClasses.join(' '),
+        dataset: { bachelormonId: mon.id, hidden: String(isHidden) },
+      },
+      [
+        el('div', { className: 'admin-card__inner admin-card__inner--bachelormon' }, [
+          el('div', { className: 'derbo-card__header' }, [
+            el('div', { className: 'derbo-card__title-group' }, [
+              createGreatBallIcon(),
+              el('h3', {
+                className: 'derbo-card__name',
+                text: mon.name,
+              }),
+            ]),
+            el('span', {
+              className: isHidden
+                ? 'bachelormon-pill-badge bachelormon-pill-badge--hidden'
+                : 'bachelormon-pill-badge',
+              text: isHidden ? 'Hidden' : 'Visible',
+            }),
+          ]),
+          el('div', { className: 'derbo-card__media' }, mediaChildren),
+          el('p', {
+            className: mon.caption
+              ? 'derbo-card__caption'
+              : 'derbo-card__caption bachelormon-card__caption--empty',
+            text: mon.caption || 'No caption provided',
+          }),
+          el('div', { className: 'admin-card__meta-row' }, [
+            el('span', {
+              className: 'admin-card__status-text',
+              text: isHidden ? 'Hidden from /derbomon' : 'Live on /derbomon',
+            }),
+            el('span', { text: metaParts.join(' • ') }),
+          ]),
+          el('div', { className: 'admin-controls__download' }, [toggleVisibilityBtn]),
+          el('div', { className: 'admin-controls__secondary' }, [openOriginalBtn, downloadBtn]),
+        ]),
+      ]
+    );
+  }
+
+  function renderBachelormonGrid() {
+    if (!bachelormonGridEl) {
+      return;
+    }
+
+    bachelormonBlobUrls.prune(bachelormons.map((mon) => mon.id));
+
+    const filtered = bachelormons.filter((mon) =>
+      matchesBachelormonFilter(mon, activeBachelormonFilter)
+    );
+
+    if (filtered.length === 0) {
+      const emptyMessage =
+        bachelormons.length === 0
+          ? 'No Bachelormons have been submitted yet.'
+          : activeBachelormonFilter === 'hidden'
+            ? 'No hidden Bachelormons right now.'
+            : activeBachelormonFilter === 'visible'
+              ? 'No visible Bachelormons right now.'
+              : 'No Bachelormons match this filter.';
+      bachelormonGridEl.replaceChildren(
+        el('div', {
+          className: 'admin-empty-state',
+          text: emptyMessage,
+        })
+      );
+      return;
+    }
+
+    bachelormonGridEl.replaceChildren(...filtered.map((mon) => buildBachelormonAdminCard(mon)));
+  }
+
+  function renderBachelormonsAll() {
+    renderBachelormonHeaderAndTabs();
+    renderBachelormonGrid();
+    lightbox.syncBachelormons(bachelormons, (mon) => bachelormonBlobUrls.resolve(mon), {
+      includeHidden: true,
+      getOpenOriginalHandler: (mon) => () => triggerBachelormonOpenOriginal(mon),
+      getDownloadHandler: (mon) => () => triggerBachelormonDownload(mon),
+    });
+  }
+
   function renderAll() {
     const progress = computeProgress(tilesById);
     renderSummary(progress);
@@ -472,6 +824,15 @@ function initAdmin() {
     }
   }
 
+  async function refreshBachelormonsFromStorage() {
+    try {
+      bachelormons = await storage.listBachelormons();
+      renderBachelormonsAll();
+    } catch (error) {
+      toaster.show(error?.message || 'Failed to load Bachelormons.', 'error');
+    }
+  }
+
   const unsubscribe = storage.subscribe(
     (nextTiles) => {
       tilesById = nextTiles;
@@ -482,16 +843,30 @@ function initAdmin() {
     }
   );
 
+  const unsubscribeBachelormons = storage.subscribeBachelormons(
+    (nextBachelormons) => {
+      bachelormons = nextBachelormons;
+      renderBachelormonsAll();
+    },
+    (error) => {
+      toaster.show(error?.message || 'Lost connection to live Bachelormons sync.', 'error');
+    }
+  );
+
   window.addEventListener('pagehide', () => {
     unsubscribe();
+    unsubscribeBachelormons();
     blobUrls.dispose();
+    bachelormonBlobUrls.dispose();
     if (typeof storage.destroy === 'function') {
       storage.destroy();
     }
   });
 
   renderAll();
+  renderBachelormonsAll();
   refreshFromStorage();
+  refreshBachelormonsFromStorage();
 }
 
 if (document.readyState === 'loading') {

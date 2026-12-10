@@ -88,6 +88,37 @@ export function createPokeballIcon(className = 'pokeball-icon') {
   );
 }
 
+export function createGreatBallIcon(className = 'pokeball-icon') {
+  return svgEl(
+    'svg',
+    {
+      viewBox: '0 0 32 32',
+      class: className,
+      'aria-hidden': 'true',
+    },
+    [
+      svgEl('circle', { cx: 16, cy: 16, r: 14, fill: '#ffffff', stroke: '#1e293b', 'stroke-width': 2.5 }),
+      svgEl('path', {
+        d: 'M2.5 16 A13.5 13.5 0 0 1 29.5 16 Z',
+        fill: '#0ea5e9',
+        stroke: '#1e293b',
+        'stroke-width': 2.5,
+      }),
+      svgEl('path', {
+        d: 'M7 6.5 L12.2 12 L9.4 13.8 L5 8.8 Z',
+        fill: '#ec4899',
+      }),
+      svgEl('path', {
+        d: 'M25 6.5 L19.8 12 L22.6 13.8 L27 8.8 Z',
+        fill: '#ec4899',
+      }),
+      svgEl('line', { x1: 2, y1: 16, x2: 30, y2: 16, stroke: '#1e293b', 'stroke-width': 2.5 }),
+      svgEl('circle', { cx: 16, cy: 16, r: 4.5, fill: '#ffffff', stroke: '#1e293b', 'stroke-width': 2.5 }),
+      svgEl('circle', { cx: 16, cy: 16, r: 1.8, fill: '#bae6fd' }),
+    ]
+  );
+}
+
 export function createCameraIcon(className = 'camera-icon') {
   return svgEl(
     'svg',
@@ -264,7 +295,7 @@ export class BlobUrlManager {
       return null;
     }
 
-    const versionKey = tile.photoMeta?.uploadedAt ?? tile.updatedAt ?? null;
+    const versionKey = tile.photoMeta?.uploadedAt ?? tile.updatedAt ?? tile.createdAt ?? null;
     const existing = this.cache.get(tile.id);
     if (
       existing &&
@@ -284,6 +315,15 @@ export class BlobUrlManager {
       type: tile.displayBlob.type,
     });
     return url;
+  }
+
+  prune(activeIds) {
+    const keep = activeIds instanceof Set ? activeIds : new Set(activeIds);
+    for (const id of [...this.cache.keys()]) {
+      if (!keep.has(id)) {
+        this._revoke(id);
+      }
+    }
   }
 
   _revoke(id) {
@@ -326,6 +366,27 @@ export function formatShortTime(iso) {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+export function formatTimestamp(iso) {
+  if (!iso) {
+    return '';
+  }
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const now = new Date();
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate();
+  const timeText = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (sameDay) {
+    return timeText;
+  }
+  const dateText = date.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return `${dateText}, ${timeText}`;
+}
+
 const MIME_EXTENSION_MAP = {
   'image/jpeg': 'jpg',
   'image/jpg': 'jpg',
@@ -338,10 +399,13 @@ const MIME_EXTENSION_MAP = {
 };
 
 function inferDownloadFilename(derbomon, tile) {
+  const safePrefix = String(derbomon?.downloadPrefix || derbomon?.id || 'photo')
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, 48) || 'photo';
   const originalName = tile.photoMeta?.originalFileName;
   if (typeof originalName === 'string' && originalName.trim()) {
     const clean = originalName.replace(/[^a-zA-Z0-9._-]/g, '_');
-    return `${derbomon.id}-original-${clean}`;
+    return `${safePrefix}-original-${clean}`;
   }
 
   const mime = (
@@ -351,7 +415,7 @@ function inferDownloadFilename(derbomon, tile) {
     'image/jpeg'
   ).toLowerCase();
   const ext = MIME_EXTENSION_MAP[mime] || 'jpg';
-  return `${derbomon.id}-original.${ext}`;
+  return `${safePrefix}-original.${ext}`;
 }
 
 function triggerBlobDownload(blob, filename) {
@@ -419,6 +483,29 @@ export async function downloadOriginalPhoto(derbomon, tile) {
 }
 
 /**
+ * Open the untouched full-resolution original image in a new tab (remote URL or local Blob).
+ * @param {{ originalUrl?: string | null, displayUrl?: string | null, originalBlob?: Blob | null, displayBlob?: Blob | null }} record
+ * @returns {boolean}
+ */
+export function openOriginalPhoto(record) {
+  const remoteUrl = record?.originalUrl || record?.displayUrl;
+  if (remoteUrl) {
+    window.open(remoteUrl, '_blank', 'noopener,noreferrer');
+    return true;
+  }
+
+  const blob = record?.originalBlob instanceof Blob ? record.originalBlob : record?.displayBlob;
+  if (blob instanceof Blob) {
+    const objectUrl = URL.createObjectURL(blob);
+    window.open(objectUrl, '_blank', 'noopener,noreferrer');
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    return true;
+  }
+
+  return false;
+}
+
+/**
  * Lightweight accessible toast notifications.
  */
 export function createToaster() {
@@ -462,19 +549,36 @@ export function createToaster() {
 }
 
 /**
- * Accessible shared Lightbox modal for full-size photo inspection.
+ * Accessible shared Lightbox modal for full-size photo inspection (Derbomons & Bachelormons).
  */
 export function createLightbox() {
   let previousFocus = null;
+  let activeKind = null;
   let activeDerbomon = null;
+  let activeBachelormonId = null;
   let activeReplaceHandler = null;
   let activeDownloadHandler = null;
+  let activeOpenOriginalHandler = null;
 
   const imgEl = el('img', { className: 'lightbox__img', alt: '' });
+  const iconHostEl = el('span', { className: 'lightbox__icon-host' }, [
+    createPokeballIcon('pokeball-icon'),
+  ]);
   const titleEl = el('h2', { className: 'lightbox__title', id: 'derbomon-lightbox-title' });
   const captionEl = el('p', { className: 'lightbox__caption' });
   const metaEl = el('p', { className: 'lightbox__meta' });
   const badgesEl = el('div', { className: 'lightbox__badges' });
+  const openOriginalBtn = el('button', {
+    type: 'button',
+    className: 'btn btn--ghost lightbox__open-original',
+    text: '↗ Open original',
+    hidden: true,
+    onClick: () => {
+      if (activeOpenOriginalHandler) {
+        activeOpenOriginalHandler();
+      }
+    },
+  });
   const downloadBtn = el('button', {
     type: 'button',
     className: 'btn btn--ghost lightbox__download',
@@ -507,6 +611,19 @@ export function createLightbox() {
     onClick: () => close(),
   });
 
+  const lightboxCardEl = el('div', { className: 'lightbox-card' }, [
+    el('div', { className: 'lightbox__header' }, [
+      el('div', { className: 'lightbox__heading' }, [iconHostEl, titleEl]),
+      badgesEl,
+      closeBtn,
+    ]),
+    el('div', { className: 'lightbox__stage' }, [imgEl]),
+    el('div', { className: 'lightbox__footer' }, [
+      el('div', { className: 'lightbox__details' }, [captionEl, metaEl]),
+      el('div', { className: 'lightbox__actions' }, [openOriginalBtn, downloadBtn, replaceBtn]),
+    ]),
+  ]);
+
   const dialog = el(
     'div',
     {
@@ -521,23 +638,7 @@ export function createLightbox() {
         }
       },
     },
-    [
-      el('div', { className: 'lightbox-card' }, [
-        el('div', { className: 'lightbox__header' }, [
-          el('div', { className: 'lightbox__heading' }, [
-            createPokeballIcon('pokeball-icon'),
-            titleEl,
-          ]),
-          badgesEl,
-          closeBtn,
-        ]),
-        el('div', { className: 'lightbox__stage' }, [imgEl]),
-        el('div', { className: 'lightbox__footer' }, [
-          el('div', { className: 'lightbox__details' }, [captionEl, metaEl]),
-          el('div', { className: 'lightbox__actions' }, [downloadBtn, replaceBtn]),
-        ]),
-      ]),
-    ]
+    [lightboxCardEl]
   );
 
   document.body.appendChild(dialog);
@@ -548,10 +649,23 @@ export function createLightbox() {
     }
   });
 
-  function applyContent({ derbomon, tile, imageUrl, onReplace, onDownloadOriginal }) {
+  function applyDerbomonContent({
+    derbomon,
+    tile,
+    imageUrl,
+    onReplace,
+    onDownloadOriginal,
+    onOpenOriginal,
+  }) {
+    activeKind = 'derbomon';
     activeDerbomon = derbomon;
+    activeBachelormonId = null;
     activeReplaceHandler = typeof onReplace === 'function' ? onReplace : null;
     activeDownloadHandler = typeof onDownloadOriginal === 'function' ? onDownloadOriginal : null;
+    activeOpenOriginalHandler = typeof onOpenOriginal === 'function' ? onOpenOriginal : null;
+
+    lightboxCardEl.classList.remove('lightbox-card--bachelormon');
+    iconHostEl.replaceChildren(createPokeballIcon('pokeball-icon'));
 
     if (imgEl.getAttribute('src') !== imageUrl) {
       imgEl.src = imageUrl;
@@ -559,6 +673,7 @@ export function createLightbox() {
     imgEl.alt = `${derbomon.name} — ${derbomon.caption}`;
     titleEl.textContent = `#${String(derbomon.number).padStart(2, '0')} ${derbomon.name}`;
     captionEl.textContent = derbomon.caption;
+    captionEl.hidden = !derbomon.caption;
 
     badgesEl.replaceChildren(createTileBadgeCluster(tile));
 
@@ -578,20 +693,85 @@ export function createLightbox() {
     metaEl.textContent = metaParts.join(' • ');
     metaEl.hidden = metaParts.length === 0;
 
+    openOriginalBtn.hidden = !activeOpenOriginalHandler;
     downloadBtn.hidden = !activeDownloadHandler;
     replaceBtn.hidden = !activeReplaceHandler || tile.locked;
   }
 
+  function applyBachelormonContent({
+    bachelormon,
+    imageUrl,
+    onDownloadOriginal,
+    onOpenOriginal,
+  }) {
+    activeKind = 'bachelormon';
+    activeDerbomon = null;
+    activeBachelormonId = bachelormon.id;
+    activeReplaceHandler = null;
+    activeDownloadHandler = typeof onDownloadOriginal === 'function' ? onDownloadOriginal : null;
+    activeOpenOriginalHandler = typeof onOpenOriginal === 'function' ? onOpenOriginal : null;
+
+    lightboxCardEl.classList.add('lightbox-card--bachelormon');
+    iconHostEl.replaceChildren(createGreatBallIcon('pokeball-icon'));
+
+    if (imgEl.getAttribute('src') !== imageUrl) {
+      imgEl.src = imageUrl;
+    }
+    imgEl.alt = bachelormon.caption
+      ? `${bachelormon.name} — ${bachelormon.caption}`
+      : bachelormon.name;
+    titleEl.textContent = bachelormon.name;
+    captionEl.textContent = bachelormon.caption || '';
+    captionEl.hidden = !bachelormon.caption;
+
+    const badgeNodes = [
+      el('span', { className: 'bachelormon-pill-badge', text: 'Bachelormon' }),
+    ];
+    if (bachelormon.hidden) {
+      badgeNodes.push(
+        el('span', {
+          className: 'bachelormon-pill-badge bachelormon-pill-badge--hidden',
+          text: 'Hidden',
+        })
+      );
+    }
+    badgesEl.replaceChildren(...badgeNodes);
+
+    const metaParts = [];
+    if (bachelormon.photoMeta?.width && bachelormon.photoMeta?.height) {
+      metaParts.push(`${bachelormon.photoMeta.width}×${bachelormon.photoMeta.height}px`);
+    }
+    if (bachelormon.photoMeta?.compressedSize) {
+      metaParts.push(`${formatBytes(bachelormon.photoMeta.compressedSize)} web`);
+    }
+    if (bachelormon.photoMeta?.originalSize) {
+      metaParts.push(`${formatBytes(bachelormon.photoMeta.originalSize)} original`);
+    }
+    if (bachelormon.createdAt) {
+      metaParts.push(`Added ${formatTimestamp(bachelormon.createdAt)}`);
+    }
+    metaEl.textContent = metaParts.join(' • ');
+    metaEl.hidden = metaParts.length === 0;
+
+    openOriginalBtn.hidden = !activeOpenOriginalHandler;
+    downloadBtn.hidden = !activeDownloadHandler;
+    replaceBtn.hidden = true;
+  }
+
   function open(params) {
     previousFocus = document.activeElement;
-    applyContent(params);
+    if (params?.kind === 'bachelormon' || params?.bachelormon) {
+      applyBachelormonContent(params);
+    } else {
+      applyDerbomonContent(params);
+    }
     dialog.hidden = false;
     document.body.classList.add('modal-open');
     closeBtn.focus();
   }
 
   function sync(tilesById, resolveUrl, { getReplaceHandler, getDownloadHandler } = {}) {
-    if (dialog.hidden || !activeDerbomon) {
+    if (dialog.hidden || activeKind !== 'derbomon' || !activeDerbomon) {
       return;
     }
     const tile = tilesById?.[activeDerbomon.id];
@@ -600,7 +780,7 @@ export function createLightbox() {
       close();
       return;
     }
-    applyContent({
+    applyDerbomonContent({
       derbomon: activeDerbomon,
       tile,
       imageUrl,
@@ -608,6 +788,35 @@ export function createLightbox() {
       onDownloadOriginal: getDownloadHandler
         ? getDownloadHandler(activeDerbomon, tile)
         : activeDownloadHandler,
+      onOpenOriginal: activeOpenOriginalHandler,
+    });
+  }
+
+  function syncBachelormons(
+    bachelormons,
+    resolveUrl,
+    { includeHidden = false, getDownloadHandler, getOpenOriginalHandler } = {}
+  ) {
+    if (dialog.hidden || activeKind !== 'bachelormon' || !activeBachelormonId) {
+      return;
+    }
+    const mon = Array.isArray(bachelormons)
+      ? bachelormons.find((entry) => entry.id === activeBachelormonId)
+      : null;
+    const imageUrl = mon ? resolveUrl(mon) : null;
+    if (!mon || (!includeHidden && mon.hidden) || !imageUrl) {
+      close();
+      return;
+    }
+    applyBachelormonContent({
+      bachelormon: mon,
+      imageUrl,
+      onDownloadOriginal: getDownloadHandler
+        ? getDownloadHandler(mon)
+        : activeDownloadHandler,
+      onOpenOriginal: getOpenOriginalHandler
+        ? getOpenOriginalHandler(mon)
+        : activeOpenOriginalHandler,
     });
   }
 
@@ -617,16 +826,19 @@ export function createLightbox() {
     }
     dialog.hidden = true;
     imgEl.removeAttribute('src');
+    activeKind = null;
     activeDerbomon = null;
+    activeBachelormonId = null;
     activeReplaceHandler = null;
     activeDownloadHandler = null;
+    activeOpenOriginalHandler = null;
     document.body.classList.remove('modal-open');
     if (previousFocus && typeof previousFocus.focus === 'function') {
       previousFocus.focus();
     }
   }
 
-  return { open, sync, close };
+  return { open, sync, syncBachelormons, close };
 }
 
 /**
@@ -713,4 +925,433 @@ export function createConfirmDialog() {
   }
 
   return { confirm };
+}
+
+/**
+ * Accessible modal form for creating a user-submitted Bachelormon.
+ * Uses safe DOM APIs only (never innerHTML).
+ *
+ * @param {{
+ *   onSubmit: (payload: { file: File, name: string, caption: string, setProgress: (state: { percent: number, label: string, detail?: string }) => void }) => Promise<void>,
+ *   validateFile?: (file: File) => void,
+ *   maxNameLength?: number,
+ *   maxCaptionLength?: number,
+ * }} options
+ */
+export function createBachelormonModal({
+  onSubmit,
+  validateFile,
+  maxNameLength = 60,
+  maxCaptionLength = 200,
+}) {
+  let previousFocus = null;
+  let selectedFile = null;
+  let previewUrl = null;
+  let submitting = false;
+
+  const fileInput = el('input', {
+    id: 'bachelormon-photo-input',
+    type: 'file',
+    accept: 'image/*',
+    className: 'sr-only',
+  });
+
+  const previewImg = el('img', {
+    className: 'bachelormon-form__preview-img',
+    alt: 'Selected Bachelormon photo preview',
+    hidden: true,
+  });
+
+  const pickerPlaceholder = el('div', { className: 'bachelormon-form__picker-empty' }, [
+    createCameraIcon('camera-icon'),
+    el('span', { className: 'bachelormon-form__picker-title', text: 'Tap to take or pick a photo' }),
+    el('span', {
+      className: 'bachelormon-form__picker-hint',
+      text: 'Web preview + full-resolution original saved automatically',
+    }),
+  ]);
+
+  const fileMetaEl = el('div', { className: 'bachelormon-form__file-meta', hidden: true });
+  const fileNameSpan = el('span', { className: 'bachelormon-form__file-name' });
+  const changePhotoBtn = el('button', {
+    type: 'button',
+    className: 'bachelormon-form__change-btn',
+    text: 'Change photo',
+    onClick: () => {
+      if (!submitting) {
+        fileInput.click();
+      }
+    },
+  });
+  fileMetaEl.append(fileNameSpan, changePhotoBtn);
+
+  const pickerBtn = el(
+    'button',
+    {
+      type: 'button',
+      className: 'bachelormon-form__picker',
+      'aria-label': 'Choose a Bachelormon photo',
+      onClick: () => {
+        if (!submitting) {
+          fileInput.click();
+        }
+      },
+    },
+    [pickerPlaceholder, previewImg]
+  );
+
+  const nameCounterEl = el('span', {
+    className: 'bachelormon-form__counter',
+    text: `0/${maxNameLength}`,
+  });
+  const nameInput = el('input', {
+    id: 'bachelormon-name-input',
+    type: 'text',
+    className: 'bachelormon-form__input',
+    maxlength: String(maxNameLength),
+    required: true,
+    autocomplete: 'off',
+    placeholder: 'e.g. Kebabchu or Karstenlax',
+  });
+
+  const captionCounterEl = el('span', {
+    className: 'bachelormon-form__counter',
+    text: `0/${maxCaptionLength}`,
+  });
+  const captionInput = el('textarea', {
+    id: 'bachelormon-caption-input',
+    className: 'bachelormon-form__textarea',
+    maxlength: String(maxCaptionLength),
+    rows: '2',
+    placeholder: 'Optional funny caption or assignment...',
+  });
+
+  const errorEl = el('p', {
+    className: 'bachelormon-form__error',
+    role: 'alert',
+    hidden: true,
+  });
+
+  const progressBarEl = el('div', { className: 'upload-progress__bar' });
+  const progressTrackEl = el(
+    'div',
+    {
+      className: 'upload-progress bachelormon-form__progress-track',
+      role: 'progressbar',
+      'aria-label': 'Uploading Bachelormon',
+      'aria-valuemin': '0',
+      'aria-valuemax': '100',
+      'aria-valuenow': '0',
+    },
+    [progressBarEl]
+  );
+  const progressLabelEl = el('span', { className: 'bachelormon-form__progress-label' });
+  const progressDetailEl = el('span', { className: 'bachelormon-form__progress-detail' });
+  const progressBoxEl = el(
+    'div',
+    { className: 'bachelormon-form__progress', role: 'status', hidden: true },
+    [
+      el('div', { className: 'bachelormon-form__progress-top' }, [
+        el('span', { className: 'spinner spinner--sm', 'aria-hidden': 'true' }),
+        progressLabelEl,
+        progressDetailEl,
+      ]),
+      progressTrackEl,
+    ]
+  );
+
+  const cancelBtn = el('button', {
+    type: 'button',
+    className: 'btn btn--ghost',
+    text: 'Cancel',
+    onClick: () => close(),
+  });
+  const submitBtn = el('button', {
+    type: 'submit',
+    className: 'btn btn--bachelormon',
+    text: 'Add Bachelormon',
+  });
+  const closeBtn = el('button', {
+    type: 'button',
+    className: 'lightbox__close',
+    'aria-label': 'Close Add Bachelormon dialog',
+    text: '×',
+    onClick: () => close(),
+  });
+
+  function clearError() {
+    errorEl.textContent = '';
+    errorEl.hidden = true;
+  }
+
+  function showError(msg) {
+    errorEl.textContent = msg;
+    errorEl.hidden = false;
+  }
+
+  function revokePreview() {
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+      previewUrl = null;
+    }
+  }
+
+  function setSelectedFile(file) {
+    revokePreview();
+    selectedFile = file || null;
+    if (!selectedFile) {
+      previewImg.hidden = true;
+      previewImg.removeAttribute('src');
+      pickerPlaceholder.hidden = false;
+      fileMetaEl.hidden = true;
+      fileNameSpan.textContent = '';
+      pickerBtn.classList.remove('bachelormon-form__picker--filled');
+      return;
+    }
+
+    previewUrl = URL.createObjectURL(selectedFile);
+    previewImg.src = previewUrl;
+    previewImg.hidden = false;
+    pickerPlaceholder.hidden = true;
+    const sizeText = formatBytes(selectedFile.size);
+    const labelText = selectedFile.name
+      ? `${selectedFile.name}${sizeText ? ` (${sizeText})` : ''}`
+      : sizeText || 'Photo ready';
+    fileNameSpan.textContent = labelText;
+    fileMetaEl.hidden = false;
+    pickerBtn.classList.add('bachelormon-form__picker--filled');
+  }
+
+  function updateCounters() {
+    nameCounterEl.textContent = `${nameInput.value.length}/${maxNameLength}`;
+    captionCounterEl.textContent = `${captionInput.value.length}/${maxCaptionLength}`;
+  }
+
+  function setProgress({ percent = 0, label = 'Uploading…', detail = '' }) {
+    const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+    progressBoxEl.hidden = false;
+    progressLabelEl.textContent = label;
+    progressDetailEl.textContent = detail;
+    progressDetailEl.hidden = !detail;
+    progressBarEl.style.width = `${clamped}%`;
+    progressTrackEl.setAttribute('aria-valuenow', String(clamped));
+  }
+
+  function setSubmitting(next) {
+    submitting = Boolean(next);
+    nameInput.disabled = submitting;
+    captionInput.disabled = submitting;
+    fileInput.disabled = submitting;
+    pickerBtn.disabled = submitting;
+    changePhotoBtn.disabled = submitting;
+    cancelBtn.disabled = submitting;
+    closeBtn.disabled = submitting;
+    submitBtn.disabled = submitting;
+    submitBtn.textContent = submitting ? 'Uploading…' : 'Add Bachelormon';
+    if (!submitting) {
+      progressBoxEl.hidden = true;
+    }
+  }
+
+  function resetForm() {
+    setSelectedFile(null);
+    fileInput.value = '';
+    nameInput.value = '';
+    captionInput.value = '';
+    updateCounters();
+    clearError();
+    setSubmitting(false);
+  }
+
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files?.[0] ?? null;
+    fileInput.value = '';
+    if (!file) {
+      return;
+    }
+    clearError();
+    if (typeof validateFile === 'function') {
+      try {
+        validateFile(file);
+      } catch (err) {
+        showError(err?.message || 'Please select a valid photo under 25 MB.');
+        return;
+      }
+    }
+    setSelectedFile(file);
+  });
+
+  nameInput.addEventListener('input', () => {
+    clearError();
+    updateCounters();
+  });
+
+  captionInput.addEventListener('input', () => {
+    clearError();
+    updateCounters();
+  });
+
+  const formEl = el(
+    'form',
+    {
+      className: 'bachelormon-form',
+      novalidate: true,
+      onSubmit: async (event) => {
+        event.preventDefault();
+        if (submitting) {
+          return;
+        }
+        clearError();
+
+        const trimmedName = nameInput.value.trim();
+        const trimmedCaption = captionInput.value.trim();
+
+        if (!selectedFile) {
+          showError('Please pick or take a photo first.');
+          pickerBtn.focus();
+          return;
+        }
+        if (!trimmedName) {
+          showError('Please give your Bachelormon a name.');
+          nameInput.focus();
+          return;
+        }
+        if (trimmedName.length > maxNameLength) {
+          showError(`Name must be ${maxNameLength} characters or fewer.`);
+          nameInput.focus();
+          return;
+        }
+        if (trimmedCaption.length > maxCaptionLength) {
+          showError(`Caption must be ${maxCaptionLength} characters or fewer.`);
+          captionInput.focus();
+          return;
+        }
+
+        setSubmitting(true);
+        try {
+          await onSubmit({
+            file: selectedFile,
+            name: trimmedName,
+            caption: trimmedCaption,
+            setProgress,
+          });
+          setSubmitting(false);
+          resetForm();
+          close({ force: true });
+        } catch (err) {
+          setSubmitting(false);
+          showError(err?.message || 'Could not save Bachelormon. Please try again.');
+        }
+      },
+    },
+    [
+      el('div', { className: 'bachelormon-form__field' }, [
+        el('div', { className: 'bachelormon-form__label-row' }, [
+          el('label', {
+            className: 'bachelormon-form__label',
+            for: 'bachelormon-photo-input',
+            text: 'Photo *',
+          }),
+        ]),
+        fileInput,
+        pickerBtn,
+        fileMetaEl,
+      ]),
+      el('div', { className: 'bachelormon-form__field' }, [
+        el('div', { className: 'bachelormon-form__label-row' }, [
+          el('label', {
+            className: 'bachelormon-form__label',
+            for: 'bachelormon-name-input',
+            text: 'Bachelormon name *',
+          }),
+          nameCounterEl,
+        ]),
+        nameInput,
+      ]),
+      el('div', { className: 'bachelormon-form__field' }, [
+        el('div', { className: 'bachelormon-form__label-row' }, [
+          el('label', {
+            className: 'bachelormon-form__label',
+            for: 'bachelormon-caption-input',
+            text: 'Caption / assignment (optional)',
+          }),
+          captionCounterEl,
+        ]),
+        captionInput,
+      ]),
+      errorEl,
+      progressBoxEl,
+      el('div', { className: 'bachelormon-form__actions' }, [cancelBtn, submitBtn]),
+    ]
+  );
+
+  const backdrop = el(
+    'div',
+    {
+      className: 'modal-backdrop',
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-labelledby': 'add-bachelormon-title',
+      hidden: true,
+      onClick: (event) => {
+        if (event.target === backdrop) {
+          close();
+        }
+      },
+    },
+    [
+      el('div', { className: 'bachelormon-modal' }, [
+        el('div', { className: 'bachelormon-modal__header' }, [
+          el('div', { className: 'bachelormon-modal__title-group' }, [
+            createGreatBallIcon('pokeball-icon'),
+            el('h2', {
+              id: 'add-bachelormon-title',
+              className: 'bachelormon-modal__title',
+              text: 'Add a Bachelormon',
+            }),
+          ]),
+          closeBtn,
+        ]),
+        el('p', {
+          className: 'bachelormon-modal__subtitle',
+          text: 'Share a wild sighting or bonus funny pic from Krakau — doesn’t affect the 15-Derbomon score.',
+        }),
+        formEl,
+      ]),
+    ]
+  );
+
+  document.body.appendChild(backdrop);
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !backdrop.hidden) {
+      close();
+    }
+  });
+
+  function open() {
+    previousFocus = document.activeElement;
+    resetForm();
+    backdrop.hidden = false;
+    document.body.classList.add('modal-open');
+    pickerBtn.focus();
+  }
+
+  function close({ force = false } = {}) {
+    if (backdrop.hidden || (submitting && !force)) {
+      return;
+    }
+    backdrop.hidden = true;
+    revokePreview();
+    document.body.classList.remove('modal-open');
+    if (previousFocus && typeof previousFocus.focus === 'function') {
+      previousFocus.focus();
+    }
+  }
+
+  function dispose() {
+    revokePreview();
+  }
+
+  return { open, close, dispose };
 }
