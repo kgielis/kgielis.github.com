@@ -5,7 +5,13 @@ import {
   createEmptyTile,
   tileHasPhoto,
 } from './catalog.js';
-import { createStorageAdapter } from './storage.js';
+import {
+  clearAdminUnlock,
+  isAdminUnlocked,
+  rememberAdminUnlock,
+  verifyPasscode,
+} from './admin-gate.js';
+import { createStorageAdapter, resolveStorageDriver } from './storage.js';
 import {
   BlobUrlManager,
   createCameraIcon,
@@ -73,7 +79,7 @@ function matchesFilter(tile, filterId) {
   return hasPhoto && tile.status === filterId;
 }
 
-function initAdmin() {
+function startAdminSession({ toaster, lightbox, confirmDialog }) {
   const summaryEl = document.getElementById('admin-summary');
   const progressBarEl = document.getElementById('admin-bar-validated');
   const progressTitleEl = document.getElementById('admin-progress-title');
@@ -89,9 +95,10 @@ function initAdmin() {
   const boardLinkEl = document.getElementById('admin-board-link');
 
   if (!gridEl || !summaryEl || !tabsEl) {
-    return;
+    return null;
   }
 
+  let active = true;
   const storage = createStorageAdapter();
   const isLocalDriver = storage.driverName === 'indexeddb';
   if (syncLabelEl) {
@@ -100,15 +107,12 @@ function initAdmin() {
   if (syncPillEl) {
     syncPillEl.classList.toggle('sync-pill--local', isLocalDriver);
   }
-  if (boardLinkEl && isLocalDriver) {
-    boardLinkEl.setAttribute('href', '../derbomon/?storage=local');
+  if (boardLinkEl) {
+    boardLinkEl.setAttribute('href', isLocalDriver ? '../derbomon/?storage=local' : '../derbomon/');
   }
 
   const blobUrls = new BlobUrlManager();
   const bachelormonBlobUrls = new BlobUrlManager();
-  const toaster = createToaster();
-  const lightbox = createLightbox();
-  const confirmDialog = createConfirmDialog();
 
   let tilesById = {};
   let bachelormons = [];
@@ -817,56 +821,260 @@ function initAdmin() {
 
   async function refreshFromStorage() {
     try {
-      tilesById = await storage.getAll();
+      const nextTiles = await storage.getAll();
+      if (!active) {
+        return;
+      }
+      tilesById = nextTiles;
       renderAll();
     } catch (error) {
-      toaster.show(error?.message || 'Failed to load Derbomon admin state.', 'error');
+      if (active) {
+        toaster.show(error?.message || 'Failed to load Derbomon admin state.', 'error');
+      }
     }
   }
 
   async function refreshBachelormonsFromStorage() {
     try {
-      bachelormons = await storage.listBachelormons();
+      const nextBachelormons = await storage.listBachelormons();
+      if (!active) {
+        return;
+      }
+      bachelormons = nextBachelormons;
       renderBachelormonsAll();
     } catch (error) {
-      toaster.show(error?.message || 'Failed to load Bachelormons.', 'error');
+      if (active) {
+        toaster.show(error?.message || 'Failed to load Bachelormons.', 'error');
+      }
     }
   }
 
   const unsubscribe = storage.subscribe(
     (nextTiles) => {
+      if (!active) {
+        return;
+      }
       tilesById = nextTiles;
       renderAll();
     },
     (error) => {
-      toaster.show(error?.message || 'Lost connection to live board sync.', 'error');
+      if (active) {
+        toaster.show(error?.message || 'Lost connection to live board sync.', 'error');
+      }
     }
   );
 
   const unsubscribeBachelormons = storage.subscribeBachelormons(
     (nextBachelormons) => {
+      if (!active) {
+        return;
+      }
       bachelormons = nextBachelormons;
       renderBachelormonsAll();
     },
     (error) => {
-      toaster.show(error?.message || 'Lost connection to live Bachelormons sync.', 'error');
+      if (active) {
+        toaster.show(error?.message || 'Lost connection to live Bachelormons sync.', 'error');
+      }
     }
   );
 
-  window.addEventListener('pagehide', () => {
+  function stop() {
+    if (!active) {
+      return;
+    }
+    active = false;
     unsubscribe();
     unsubscribeBachelormons();
     blobUrls.dispose();
     bachelormonBlobUrls.dispose();
+    lightbox.close();
     if (typeof storage.destroy === 'function') {
       storage.destroy();
     }
-  });
+    summaryEl.replaceChildren();
+    tabsEl.replaceChildren();
+    gridEl.replaceChildren();
+    if (bachelormonTabsEl) {
+      bachelormonTabsEl.replaceChildren();
+    }
+    if (bachelormonGridEl) {
+      bachelormonGridEl.replaceChildren();
+    }
+  }
 
   renderAll();
   renderBachelormonsAll();
   refreshFromStorage();
   refreshBachelormonsFromStorage();
+
+  return { stop };
+}
+
+function initAdmin() {
+  const gateEl = document.getElementById('admin-gate');
+  const portalEl = document.getElementById('admin-portal');
+  const gateCardEl = gateEl?.querySelector('.admin-gate__card') ?? null;
+  const formEl = document.getElementById('admin-gate-form');
+  const passcodeInput = document.getElementById('admin-passcode-input');
+  const toggleBtn = document.getElementById('admin-passcode-toggle');
+  const errorEl = document.getElementById('admin-gate-error');
+  const submitBtn = document.getElementById('admin-gate-submit');
+  const gateBoardLinkEl = document.getElementById('admin-gate-board-link');
+  const lockBtn = document.getElementById('admin-lock-btn');
+
+  const isLocalDriver = resolveStorageDriver() === 'indexeddb';
+  if (gateBoardLinkEl && isLocalDriver) {
+    gateBoardLinkEl.setAttribute('href', '../derbomon/?storage=local');
+  }
+
+  let sharedUi = null;
+  let activeSession = null;
+  let verifying = false;
+
+  function ensureSharedUi() {
+    if (!sharedUi) {
+      sharedUi = {
+        toaster: createToaster(),
+        lightbox: createLightbox(),
+        confirmDialog: createConfirmDialog(),
+      };
+    }
+    return sharedUi;
+  }
+
+  // Fallback if gate elements are absent.
+  if (!gateEl || !portalEl || !formEl || !passcodeInput) {
+    activeSession = startAdminSession(ensureSharedUi());
+    return;
+  }
+
+  function setPasscodeVisible(visible) {
+    passcodeInput.type = visible ? 'text' : 'password';
+    if (toggleBtn) {
+      toggleBtn.textContent = visible ? 'Hide' : 'Show';
+      toggleBtn.setAttribute('aria-pressed', String(visible));
+      toggleBtn.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+    }
+  }
+
+  function clearGateError() {
+    if (errorEl) {
+      errorEl.textContent = '';
+      errorEl.hidden = true;
+    }
+  }
+
+  function showGateError(message) {
+    if (errorEl) {
+      errorEl.textContent = message;
+      errorEl.hidden = false;
+    }
+    if (gateCardEl) {
+      gateCardEl.classList.remove('admin-gate__card--shake');
+      void gateCardEl.offsetWidth;
+      gateCardEl.classList.add('admin-gate__card--shake');
+    }
+  }
+
+  function lockPortal({ focus = false } = {}) {
+    if (activeSession) {
+      activeSession.stop();
+      activeSession = null;
+    }
+    portalEl.hidden = true;
+    gateEl.hidden = false;
+    passcodeInput.value = '';
+    setPasscodeVisible(false);
+    clearGateError();
+    if (focus) {
+      passcodeInput.focus();
+    }
+  }
+
+  function unlockPortal() {
+    gateEl.hidden = true;
+    portalEl.hidden = false;
+    passcodeInput.value = '';
+    setPasscodeVisible(false);
+    clearGateError();
+    if (!activeSession) {
+      activeSession = startAdminSession(ensureSharedUi());
+    }
+  }
+
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      const nextVisible = passcodeInput.type === 'password';
+      setPasscodeVisible(nextVisible);
+    });
+  }
+
+  passcodeInput.addEventListener('input', () => {
+    clearGateError();
+  });
+
+  formEl.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (verifying) {
+      return;
+    }
+    clearGateError();
+
+    const candidate = passcodeInput.value;
+    if (!candidate.trim()) {
+      showGateError('Enter the Gym Leader password first!');
+      passcodeInput.focus();
+      return;
+    }
+
+    verifying = true;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Checking…';
+    }
+
+    try {
+      const isValid = await verifyPasscode(candidate);
+      if (!isValid) {
+        showGateError('Nice try — wrong Gym Leader password!');
+        passcodeInput.focus();
+        passcodeInput.select();
+        return;
+      }
+
+      rememberAdminUnlock();
+      unlockPortal();
+    } catch {
+      showGateError('Could not verify password on this device. Please try again.');
+    } finally {
+      verifying = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Unlock Review Portal';
+      }
+    }
+  });
+
+  if (lockBtn) {
+    lockBtn.addEventListener('click', () => {
+      clearAdminUnlock();
+      lockPortal({ focus: true });
+    });
+  }
+
+  window.addEventListener('pagehide', () => {
+    if (activeSession) {
+      activeSession.stop();
+      activeSession = null;
+    }
+  });
+
+  if (isAdminUnlocked()) {
+    unlockPortal();
+  } else {
+    lockPortal({ focus: true });
+  }
 }
 
 if (document.readyState === 'loading') {
