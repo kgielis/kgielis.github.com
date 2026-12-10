@@ -1274,6 +1274,247 @@ textarea:focus-visible,
    Admin Portal (/derbomonadmin)
    ===================================================== */
 
+.admin-portal[hidden],
+.admin-gate[hidden] {
+  display: none;
+}
+
+.admin-gate {
+  min-height: calc(100vh - 96px);
+  min-height: calc(100dvh - 96px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 0 28px;
+}
+
+.admin-gate__card {
+  width: min(460px, 100%);
+  padding: 9px;
+  background: linear-gradient(160deg, #fde047 0%, var(--card-yellow) 65%, var(--card-yellow-deep) 100%);
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 0 8px 0 rgba(30, 36, 48, 0.16), 0 18px 36px rgba(30, 36, 48, 0.14);
+}
+
+.admin-gate__card--shake {
+  animation: admin-gate-shake 0.36s ease;
+}
+
+@keyframes admin-gate-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-7px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-gate__card--shake {
+    animation: none;
+  }
+}
+
+.admin-gate__inner {
+  background: linear-gradient(180deg, var(--card-pink-top) 0%, #fffdf8 42%, #ffffff 100%);
+  border: 1.5px solid var(--card-border-inner);
+  border-radius: 11px;
+  overflow: hidden;
+  padding: 0 20px 20px;
+}
+
+.admin-gate__banner {
+  margin: 0 -20px 18px;
+  padding: 10px 16px;
+  background: linear-gradient(135deg, #e11d48, var(--poke-red) 55%, var(--poke-red-deep));
+  border-bottom: 2.5px solid var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.admin-gate__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #0f172a;
+  border: 1.5px solid #fde047;
+  color: #fde047;
+  font-family: var(--font-display);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.admin-gate__header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.admin-gate__pokeball {
+  width: 36px;
+  height: 36px;
+}
+
+.admin-gate__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 4vw, 1.65rem);
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.15;
+}
+
+.admin-gate__subtitle {
+  margin: 2px 0 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.admin-gate__copy {
+  margin: 0 0 16px;
+  font-family: var(--font-hand);
+  font-size: 1.12rem;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.admin-gate__form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.admin-gate__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-gate__label {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.admin-gate__input-wrap {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.admin-gate__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 2px solid var(--ink);
+  background: #ffffff;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 1rem;
+}
+
+.admin-gate__toggle {
+  flex: 0 0 auto;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 2px solid var(--ink);
+  background: #f8fafc;
+  color: var(--ink);
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.admin-gate__toggle:hover {
+  background: #fef9c3;
+}
+
+.admin-gate__toggle[aria-pressed='true'] {
+  background: #dbeafe;
+  border-color: var(--poke-blue);
+  color: var(--poke-blue-dark);
+}
+
+.admin-gate__error {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #fef2f2;
+  border: 1.8px solid #dc2626;
+  color: #991b1b;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.admin-gate__error[hidden] {
+  display: none;
+}
+
+.admin-gate__submit {
+  width: 100%;
+  min-height: 46px;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  box-shadow: 0 3px 0 rgba(30, 36, 48, 0.16);
+}
+
+.admin-gate__submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.admin-gate__footer {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1.5px dashed rgba(30, 36, 48, 0.22);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
+.admin-gate__back-link {
+  font-weight: 700;
+  color: var(--poke-blue);
+  text-decoration: none;
+}
+
+.admin-gate__back-link:hover {
+  text-decoration: underline;
+  color: var(--poke-blue-dark);
+}
+
+.admin-lock-btn:hover {
+  background: #1e293b;
+  color: #fde047;
+}
+
 .admin-header {
   display: flex;
   flex-wrap: wrap;
@@ -2044,6 +2285,25 @@ textarea:focus-visible,
 
   .derbo-card__caption {
     font-size: 0.92rem;
+  }
+
+  .admin-gate {
+    min-height: calc(100vh - 64px);
+    min-height: calc(100dvh - 64px);
+    padding: 8px 0 20px;
+  }
+
+  .admin-gate__card {
+    padding: 7px;
+  }
+
+  .admin-gate__inner {
+    padding: 0 14px 16px;
+  }
+
+  .admin-gate__banner {
+    margin: 0 -14px 14px;
+    padding: 9px 14px;
   }
 
   .admin-grid {
