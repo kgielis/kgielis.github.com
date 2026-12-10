@@ -75,8 +75,43 @@ function initBoard() {
   document.body.appendChild(fileInput);
 
   let tilesById = {};
-  const uploadingIds = new Set();
+  const uploadStates = new Map();
   let pendingUploadId = null;
+
+  function setUploadState(tileId, nextState, { rerender = false } = {}) {
+    uploadStates.set(tileId, nextState);
+    if (rerender) {
+      renderGrid();
+      return;
+    }
+
+    // Update overlay DOM in place so progress ticks never rebuild the 15-card grid.
+    const card = gridEl.querySelector(`[data-derbomon-id="${tileId}"]`);
+    const overlay = card?.querySelector('.upload-overlay');
+    if (!overlay) {
+      renderGrid();
+      return;
+    }
+
+    const labelEl = overlay.querySelector('.upload-overlay__label');
+    const detailEl = overlay.querySelector('.upload-overlay__detail');
+    const barEl = overlay.querySelector('.upload-progress__bar');
+    const trackEl = overlay.querySelector('.upload-progress');
+
+    if (labelEl) {
+      labelEl.textContent = nextState.label;
+    }
+    if (detailEl) {
+      detailEl.textContent = nextState.detail || '';
+      detailEl.hidden = !nextState.detail;
+    }
+    if (barEl) {
+      barEl.style.width = `${Math.max(0, Math.min(100, nextState.percent ?? 0))}%`;
+    }
+    if (trackEl) {
+      trackEl.setAttribute('aria-valuenow', String(Math.round(nextState.percent ?? 0)));
+    }
+  }
 
   function openPickerFor(tileId) {
     const current = tilesById[tileId] ?? createEmptyTile(tileId);
@@ -84,7 +119,7 @@ function initBoard() {
       toaster.show('This Derbomon is locked and cannot be overridden.', 'error');
       return;
     }
-    if (uploadingIds.has(tileId)) {
+    if (uploadStates.has(tileId)) {
       return;
     }
     pendingUploadId = tileId;
@@ -109,11 +144,26 @@ function initBoard() {
       return;
     }
 
-    uploadingIds.add(targetId);
-    renderGrid();
+    setUploadState(
+      targetId,
+      {
+        stage: 'compressing',
+        percent: 5,
+        label: 'Compressing…',
+        detail: formatBytes(file.size),
+      },
+      { rerender: true }
+    );
 
     try {
       const scaled = await scaleAndCompressImage(file);
+      setUploadState(targetId, {
+        stage: 'uploading',
+        percent: 8,
+        label: 'Uploading 0%',
+        detail: `0 / ${formatBytes(scaled.compressedSize + scaled.originalSize)}`,
+      });
+
       await storage.uploadPhoto(targetId, {
         displayBlob: scaled.displayBlob,
         originalBlob: scaled.originalBlob,
@@ -128,18 +178,50 @@ function initBoard() {
           originalSize: scaled.originalSize,
           compressedSize: scaled.compressedSize,
         },
+        onProgress: ({ phase, percent, bytesTransferred, totalBytes }) => {
+          if (phase === 'saving') {
+            setUploadState(targetId, {
+              stage: 'saving',
+              percent: 99,
+              label: 'Saving…',
+              detail: 'Syncing board',
+            });
+            return;
+          }
+          if (phase === 'done') {
+            setUploadState(targetId, {
+              stage: 'done',
+              percent: 100,
+              label: 'Done!',
+              detail: '',
+            });
+            return;
+          }
+          const transferredText = formatBytes(bytesTransferred) || '0 KB';
+          const totalText = formatBytes(totalBytes);
+          setUploadState(targetId, {
+            stage: 'uploading',
+            percent,
+            label: `Uploading ${percent}%`,
+            detail: totalText ? `${transferredText} / ${totalText}` : '',
+          });
+        },
       });
 
-      const sizeText = formatBytes(scaled.compressedSize);
+      const webSizeText = formatBytes(scaled.compressedSize);
+      const origSizeText = formatBytes(scaled.originalSize);
+      const sizeSummary = origSizeText
+        ? `${webSizeText} web + ${origSizeText} original`
+        : `${webSizeText} web + full original`;
       toaster.show(
-        `${targetMeta?.name ?? 'Derbomon'} photo saved (${sizeText} web + full original) — pending review.`,
+        `${targetMeta?.name ?? 'Derbomon'} photo saved (${sizeSummary}) — pending review.`,
         'success'
       );
     } catch (error) {
       toaster.show(error?.message || 'Could not process that photo. Please try another.', 'error');
       await refreshFromStorage();
     } finally {
-      uploadingIds.delete(targetId);
+      uploadStates.delete(targetId);
       renderGrid();
     }
   });
@@ -279,7 +361,8 @@ function initBoard() {
     const tile = tilesById[derbomon.id] ?? createEmptyTile(derbomon.id);
     const imageUrl = blobUrls.resolve(tile);
     const hasPhoto = Boolean(imageUrl);
-    const isUploading = uploadingIds.has(derbomon.id);
+    const uploadState = uploadStates.get(derbomon.id) ?? null;
+    const isUploading = Boolean(uploadState);
     const isLocked = Boolean(tile.locked);
 
     const cardClasses = ['derbo-card'];
@@ -348,11 +431,32 @@ function initBoard() {
       mediaChildren.push(badgeCluster);
     }
 
-    if (isUploading) {
+    if (isUploading && uploadState) {
+      const pct = Math.max(0, Math.min(100, Math.round(uploadState.percent ?? 0)));
+      const progressBar = el('div', { className: 'upload-progress__bar' });
+      progressBar.style.width = `${pct}%`;
+
       mediaChildren.push(
         el('div', { className: 'upload-overlay', role: 'status' }, [
           el('span', { className: 'spinner', 'aria-hidden': 'true' }),
-          el('span', { text: 'Compressing…' }),
+          el('span', { className: 'upload-overlay__label', text: uploadState.label }),
+          el(
+            'div',
+            {
+              className: 'upload-progress',
+              role: 'progressbar',
+              'aria-label': `Uploading ${derbomon.name}`,
+              'aria-valuemin': '0',
+              'aria-valuemax': '100',
+              'aria-valuenow': String(pct),
+            },
+            [progressBar]
+          ),
+          el('span', {
+            className: 'upload-overlay__detail',
+            text: uploadState.detail || '',
+            hidden: !uploadState.detail,
+          }),
         ])
       );
     }
@@ -426,10 +530,15 @@ function initBoard() {
     }
   }
 
-  const unsubscribe = storage.subscribe((nextTiles) => {
-    tilesById = nextTiles;
-    renderAll();
-  });
+  const unsubscribe = storage.subscribe(
+    (nextTiles) => {
+      tilesById = nextTiles;
+      renderAll();
+    },
+    (error) => {
+      toaster.show(error?.message || 'Lost connection to live board sync.', 'error');
+    }
+  );
 
   window.addEventListener('pagehide', () => {
     unsubscribe();

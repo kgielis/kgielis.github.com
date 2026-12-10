@@ -48,12 +48,26 @@ function initAdmin() {
   const progressSubEl = document.getElementById('admin-progress-sub');
   const tabsEl = document.getElementById('admin-filter-tabs');
   const gridEl = document.getElementById('admin-grid');
+  const syncPillEl = document.getElementById('admin-sync-pill');
+  const syncLabelEl = document.getElementById('admin-sync-label');
+  const boardLinkEl = document.getElementById('admin-board-link');
 
   if (!gridEl || !summaryEl || !tabsEl) {
     return;
   }
 
   const storage = createStorageAdapter();
+  const isLocalDriver = storage.driverName === 'indexeddb';
+  if (syncLabelEl) {
+    syncLabelEl.textContent = isLocalDriver ? 'Local Sync (?storage=local)' : 'Live Cloud Sync';
+  }
+  if (syncPillEl) {
+    syncPillEl.classList.toggle('sync-pill--local', isLocalDriver);
+  }
+  if (boardLinkEl && isLocalDriver) {
+    boardLinkEl.setAttribute('href', '../derbomon/?storage=local');
+  }
+
   const blobUrls = new BlobUrlManager();
   const toaster = createToaster();
   const lightbox = createLightbox();
@@ -62,6 +76,7 @@ function initAdmin() {
   let tilesById = {};
   let activeFilter = 'all';
   const busyIds = new Set();
+  const downloadingIds = new Set();
 
   async function runTileAction(derbomon, actionFn, successMsg) {
     if (busyIds.has(derbomon.id)) {
@@ -194,11 +209,24 @@ function initAdmin() {
     const displayUrl = blobUrls.resolve(tile);
     const hasPhoto = tileHasPhoto(tile) && Boolean(displayUrl);
     const isBusy = busyIds.has(derbomon.id);
+    const isDownloading = downloadingIds.has(derbomon.id);
 
-    const triggerDownload = () => {
-      const started = downloadOriginalPhoto(derbomon, tile);
-      if (!started) {
-        toaster.show('No original image available for download.', 'error');
+    const triggerDownload = async () => {
+      if (downloadingIds.has(derbomon.id)) {
+        return;
+      }
+      downloadingIds.add(derbomon.id);
+      renderGrid();
+      try {
+        const started = await downloadOriginalPhoto(derbomon, tile);
+        if (!started) {
+          toaster.show('No original image available for download.', 'error');
+        }
+      } catch (error) {
+        toaster.show(error?.message || `Failed to download ${derbomon.name} original.`, 'error');
+      } finally {
+        downloadingIds.delete(derbomon.id);
+        renderGrid();
       }
     };
 
@@ -335,14 +363,15 @@ function initAdmin() {
       type: 'button',
       className: 'ctrl-btn ctrl-btn--remove',
       disabled: !hasPhoto || isBusy,
-      title: 'Remove photo and reset tile to empty',
+      title: 'Clear photo and reset tile to empty',
       text: '🗑 Remove',
       onClick: async () => {
         const confirmed = await confirmDialog.confirm({
-          title: `Remove ${derbomon.name} photo?`,
-          message:
-            'This clears both the web preview and untouched original photo and resets the tile to empty.',
-          confirmLabel: 'Remove photo',
+          title: `Clear ${derbomon.name} photo?`,
+          message: isLocalDriver
+            ? 'This clears both the web preview and untouched original photo from local storage and resets the tile to empty.'
+            : 'This clears the tile back to empty on the live board. Previously uploaded original photos remain archived in Cloud Storage.',
+          confirmLabel: 'Clear tile',
         });
         if (!confirmed) {
           return;
@@ -350,7 +379,7 @@ function initAdmin() {
         await runTileAction(
           derbomon,
           () => storage.deletePhoto(derbomon.id),
-          `${derbomon.name} photo removed.`
+          `${derbomon.name} cleared back to empty.`
         );
       },
     });
@@ -359,9 +388,9 @@ function initAdmin() {
     const downloadBtn = el('button', {
       type: 'button',
       className: 'ctrl-btn ctrl-btn--download',
-      disabled: !hasPhoto || !hasOriginal || isBusy,
+      disabled: !hasPhoto || !hasOriginal || isBusy || isDownloading,
       title: 'Download untouched original-resolution photo',
-      text: '⬇ Download original',
+      text: isDownloading ? '⬇ Downloading…' : '⬇ Download original',
       onClick: triggerDownload,
     });
 
@@ -421,10 +450,14 @@ function initAdmin() {
     renderTabs(progress);
     renderGrid();
     lightbox.sync(tilesById, (tile) => blobUrls.resolve(tile), {
-      getDownloadHandler: (derbomon, tile) => () => {
-        const started = downloadOriginalPhoto(derbomon, tile);
-        if (!started) {
-          toaster.show('No original image available for download.', 'error');
+      getDownloadHandler: (derbomon, tile) => async () => {
+        try {
+          const started = await downloadOriginalPhoto(derbomon, tile);
+          if (!started) {
+            toaster.show('No original image available for download.', 'error');
+          }
+        } catch (error) {
+          toaster.show(error?.message || `Failed to download ${derbomon.name} original.`, 'error');
         }
       },
     });
@@ -439,10 +472,15 @@ function initAdmin() {
     }
   }
 
-  const unsubscribe = storage.subscribe((nextTiles) => {
-    tilesById = nextTiles;
-    renderAll();
-  });
+  const unsubscribe = storage.subscribe(
+    (nextTiles) => {
+      tilesById = nextTiles;
+      renderAll();
+    },
+    (error) => {
+      toaster.show(error?.message || 'Lost connection to live board sync.', 'error');
+    }
+  );
 
   window.addEventListener('pagehide', () => {
     unsubscribe();

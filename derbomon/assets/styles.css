@@ -688,20 +688,49 @@ a:focus-visible,
   height: 15px;
 }
 
-/* Loading overlay while compressing */
+/* Loading & upload progress overlay */
 .upload-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(15, 23, 42, 0.72);
+  padding: 10px;
+  background: rgba(15, 23, 42, 0.78);
   color: #ffffff;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   font-size: 0.78rem;
   font-weight: 700;
+  text-align: center;
   z-index: 3;
+}
+
+.upload-overlay__label {
+  line-height: 1.15;
+}
+
+.upload-overlay__detail {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #cbd5e1;
+  line-height: 1.1;
+}
+
+.upload-progress {
+  width: min(140px, 88%);
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  overflow: hidden;
+}
+
+.upload-progress__bar {
+  height: 100%;
+  background: linear-gradient(90deg, #fde047, #4ade80);
+  border-radius: 999px;
+  transition: width 0.16s ease-out;
 }
 
 .spinner {
@@ -853,6 +882,16 @@ a:focus-visible,
   height: 8px;
   border-radius: 50%;
   background: #16a34a;
+}
+
+.sync-pill--local {
+  background: #fef9c3;
+  border-color: #ca8a04;
+  color: #713f12;
+}
+
+.sync-pill--local .sync-dot {
+  background: #ca8a04;
 }
 
 .admin-summary-grid {

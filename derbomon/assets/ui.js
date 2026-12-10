@@ -354,46 +354,68 @@ function inferDownloadFilename(derbomon, tile) {
   return `${derbomon.id}-original.${ext}`;
 }
 
+function triggerBlobDownload(blob, filename) {
+  const objectUrl = URL.createObjectURL(blob);
+  const link = el('a', {
+    href: objectUrl,
+    download: filename,
+    className: 'sr-only',
+  });
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 2000);
+}
+
 /**
- * Trigger a download of the untouched original image (or display image fallback).
+ * Trigger a clean download of the untouched original image (or display image fallback).
+ * Fetches remote Firebase Cloud Storage URLs as a Blob when CORS permits so browsers
+ * honor the suggested filename cleanly; falls back to direct download link otherwise
+ * (originals are also uploaded with Content-Disposition: attachment).
+ *
  * @param {{ id: string, name: string }} derbomon
- * @param {import('./catalog.js').createEmptyTile extends (...args: any) => infer R ? R : never} tile
- * @returns {boolean}
+ * @param {ReturnType<import('./catalog.js').createEmptyTile>} tile
+ * @returns {Promise<boolean>}
  */
-export function downloadOriginalPhoto(derbomon, tile) {
+export async function downloadOriginalPhoto(derbomon, tile) {
   const filename = inferDownloadFilename(derbomon, tile);
   const blob = tile.originalBlob instanceof Blob ? tile.originalBlob : tile.displayBlob;
 
   if (blob instanceof Blob) {
-    const objectUrl = URL.createObjectURL(blob);
-    const link = el('a', {
-      href: objectUrl,
-      download: filename,
-      className: 'sr-only',
-    });
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+    triggerBlobDownload(blob, filename);
     return true;
   }
 
   const remoteUrl = tile.originalUrl || tile.displayUrl;
-  if (remoteUrl) {
-    const link = el('a', {
-      href: remoteUrl,
-      download: filename,
-      target: '_blank',
-      rel: 'noopener noreferrer',
-      className: 'sr-only',
-    });
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    return true;
+  if (!remoteUrl) {
+    return false;
   }
 
-  return false;
+  try {
+    const response = await fetch(remoteUrl, { mode: 'cors' });
+    if (response.ok) {
+      const fetchedBlob = await response.blob();
+      if (fetchedBlob.size > 0) {
+        triggerBlobDownload(fetchedBlob, filename);
+        return true;
+      }
+    }
+  } catch {
+    // Fallback below handles buckets without CORS headers yet; Firebase objects carry
+    // Content-Disposition: attachment so direct navigation still downloads cleanly.
+  }
+
+  const link = el('a', {
+    href: remoteUrl,
+    download: filename,
+    target: '_blank',
+    rel: 'noopener noreferrer',
+    className: 'sr-only',
+  });
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  return true;
 }
 
 /**
