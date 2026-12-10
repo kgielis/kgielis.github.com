@@ -5,18 +5,25 @@ import {
   createEmptyTile,
   tileHasPhoto,
 } from './catalog.js';
-import { scaleAndCompressImage } from './image-scaler.js';
-import { createStorageAdapter } from './storage.js';
+import { scaleAndCompressImage, validateImageFile } from './image-scaler.js';
+import {
+  BACHELORMON_CAPTION_MAX_LENGTH,
+  BACHELORMON_NAME_MAX_LENGTH,
+  createStorageAdapter,
+} from './storage.js';
 import {
   BlobUrlManager,
+  createBachelormonModal,
   createCameraIcon,
   createExpandIcon,
+  createGreatBallIcon,
   createPokeballIcon,
   createTileBadgeCluster,
   createToaster,
   createLightbox,
   el,
   formatBytes,
+  formatTimestamp,
   svgEl,
 } from './ui.js';
 
@@ -45,6 +52,9 @@ function initBoard() {
   const statsEl = document.getElementById('pokedex-stats');
   const barValidatedEl = document.getElementById('pokedex-bar-validated');
   const gridEl = document.getElementById('derbomon-grid');
+  const bachelormonGridEl = document.getElementById('bachelormon-grid');
+  const bachelormonCountEl = document.getElementById('bachelormon-count-pill');
+  const addBachelormonBtn = document.getElementById('add-bachelormon-btn');
   const spotlightHostEl = document.getElementById('spotlight-host');
   const checkEls = [
     document.getElementById('assign-check-1'),
@@ -63,6 +73,7 @@ function initBoard() {
 
   const storage = createStorageAdapter();
   const blobUrls = new BlobUrlManager();
+  const bachelormonBlobUrls = new BlobUrlManager();
   const toaster = createToaster();
   const lightbox = createLightbox();
 
@@ -75,8 +86,84 @@ function initBoard() {
   document.body.appendChild(fileInput);
 
   let tilesById = {};
+  let bachelormons = [];
   const uploadStates = new Map();
   let pendingUploadId = null;
+
+  const addBachelormonModal = createBachelormonModal({
+    validateFile: (file) => validateImageFile(file),
+    maxNameLength: BACHELORMON_NAME_MAX_LENGTH,
+    maxCaptionLength: BACHELORMON_CAPTION_MAX_LENGTH,
+    onSubmit: async ({ file, name, caption, setProgress }) => {
+      setProgress({
+        percent: 5,
+        label: 'Compressing…',
+        detail: formatBytes(file.size),
+      });
+
+      const scaled = await scaleAndCompressImage(file);
+      const totalApprox = formatBytes(scaled.compressedSize + scaled.originalSize);
+      setProgress({
+        percent: 8,
+        label: 'Uploading 0%',
+        detail: totalApprox ? `0 KB / ${totalApprox}` : '',
+      });
+
+      await storage.createBachelormon({
+        name,
+        caption,
+        displayBlob: scaled.displayBlob,
+        originalBlob: scaled.originalBlob,
+        meta: {
+          mimeType: scaled.mimeType,
+          originalMimeType: scaled.originalMimeType,
+          originalFileName: scaled.originalFileName,
+          width: scaled.width,
+          height: scaled.height,
+          originalWidth: scaled.originalWidth,
+          originalHeight: scaled.originalHeight,
+          originalSize: scaled.originalSize,
+          compressedSize: scaled.compressedSize,
+        },
+        onProgress: ({ phase, percent, bytesTransferred, totalBytes }) => {
+          if (phase === 'saving') {
+            setProgress({
+              percent: 99,
+              label: 'Saving…',
+              detail: 'Syncing Bachelormons',
+            });
+            return;
+          }
+          if (phase === 'done') {
+            setProgress({
+              percent: 100,
+              label: 'Done!',
+              detail: '',
+            });
+            return;
+          }
+          const transferredText = formatBytes(bytesTransferred) || '0 KB';
+          const totalText = formatBytes(totalBytes);
+          setProgress({
+            percent,
+            label: `Uploading ${percent}%`,
+            detail: totalText ? `${transferredText} / ${totalText}` : '',
+          });
+        },
+      });
+
+      const webSizeText = formatBytes(scaled.compressedSize);
+      const origSizeText = formatBytes(scaled.originalSize);
+      const sizeSummary = origSizeText
+        ? `${webSizeText} web + ${origSizeText} original`
+        : `${webSizeText} web + full original`;
+      toaster.show(`${name} added to Bachelormons (${sizeSummary})!`, 'success');
+    },
+  });
+
+  if (addBachelormonBtn) {
+    addBachelormonBtn.addEventListener('click', () => addBachelormonModal.open());
+  }
 
   function setUploadState(tileId, nextState, { rerender = false } = {}) {
     uploadStates.set(tileId, nextState);
@@ -494,7 +581,7 @@ function initBoard() {
           el('div', { className: 'derbo-card__header' }, [
             el('div', { className: 'derbo-card__title-group' }, [
               createPokeballIcon(),
-              el('h2', { className: 'derbo-card__name', text: derbomon.name }),
+              el('h3', { className: 'derbo-card__name', text: derbomon.name }),
             ]),
           ]),
           el('div', { className: 'derbo-card__media' }, mediaChildren),
@@ -505,9 +592,113 @@ function initBoard() {
     );
   }
 
+  function buildBachelormonCard(mon) {
+    const imageUrl = bachelormonBlobUrls.resolve(mon);
+    const timeText = formatTimestamp(mon.createdAt);
+
+    const mediaChildren = [
+      imageUrl
+        ? el(
+            'button',
+            {
+              type: 'button',
+              className: 'photo-slot-btn photo-slot-btn--filled',
+              'aria-label': `View ${mon.name} photo`,
+              onClick: () =>
+                lightbox.open({
+                  kind: 'bachelormon',
+                  bachelormon: mon,
+                  imageUrl,
+                }),
+            },
+            [
+              el('img', {
+                className: 'photo-slot-img',
+                src: imageUrl,
+                alt: mon.caption ? `${mon.name} — ${mon.caption}` : mon.name,
+                loading: 'lazy',
+              }),
+              el('span', { className: 'expand-pill', 'aria-hidden': 'true' }, [
+                createExpandIcon(),
+              ]),
+            ]
+          )
+        : el('div', { className: 'photo-slot-btn photo-slot-btn--empty' }, [
+            createCameraIcon(),
+            el('span', { className: 'photo-slot__hint', text: 'Photo unavailable' }),
+          ]),
+    ];
+
+    return el(
+      'article',
+      {
+        className: 'derbo-card bachelormon-card',
+        dataset: { bachelormonId: mon.id },
+      },
+      [
+        el('div', { className: 'derbo-card__inner bachelormon-card__inner' }, [
+          el('div', { className: 'derbo-card__header' }, [
+            el('div', { className: 'derbo-card__title-group' }, [
+              createGreatBallIcon(),
+              el('h3', { className: 'derbo-card__name', text: mon.name }),
+            ]),
+            el('span', { className: 'bachelormon-card__badge', text: 'Wild' }),
+          ]),
+          el('div', { className: 'derbo-card__media' }, mediaChildren),
+          mon.caption
+            ? el('p', { className: 'derbo-card__caption', text: mon.caption })
+            : null,
+          timeText
+            ? el('p', { className: 'bachelormon-card__time', text: timeText })
+            : null,
+        ]),
+      ]
+    );
+  }
+
   function renderGrid() {
     const cards = DERBOMONS.map((derbomon) => buildCard(derbomon));
     gridEl.replaceChildren(...cards);
+  }
+
+  function renderBachelormons() {
+    const visible = bachelormons.filter((mon) => mon && mon.hidden !== true);
+
+    if (bachelormonCountEl) {
+      bachelormonCountEl.textContent =
+        visible.length === 1 ? '1 wild pic' : `${visible.length} wild pics`;
+    }
+
+    bachelormonBlobUrls.prune(visible.map((mon) => mon.id));
+
+    if (bachelormonGridEl) {
+      if (visible.length === 0) {
+        bachelormonGridEl.replaceChildren(
+          el('div', { className: 'bachelormon-empty-state' }, [
+            el('p', {
+              className: 'bachelormon-empty-state__title',
+              text: 'No wild Bachelormons spotted yet!',
+            }),
+            el('p', {
+              className: 'bachelormon-empty-state__desc',
+              text: 'Caught a hilarious moment or custom meme during the weekend? Add the first one below.',
+            }),
+            el('button', {
+              type: 'button',
+              className: 'btn btn--bachelormon',
+              text: '+ Add a Bachelormon',
+              onClick: () => addBachelormonModal.open(),
+            }),
+          ])
+        );
+      } else {
+        bachelormonGridEl.replaceChildren(...visible.map((mon) => buildBachelormonCard(mon)));
+      }
+    }
+
+    lightbox.syncBachelormons(bachelormons, (mon) => bachelormonBlobUrls.resolve(mon), {
+      includeHidden: false,
+    });
   }
 
   function renderAll() {
@@ -530,6 +721,15 @@ function initBoard() {
     }
   }
 
+  async function refreshBachelormonsFromStorage() {
+    try {
+      bachelormons = await storage.listBachelormons();
+      renderBachelormons();
+    } catch (error) {
+      toaster.show(error?.message || 'Failed to load Bachelormons.', 'error');
+    }
+  }
+
   const unsubscribe = storage.subscribe(
     (nextTiles) => {
       tilesById = nextTiles;
@@ -540,16 +740,31 @@ function initBoard() {
     }
   );
 
+  const unsubscribeBachelormons = storage.subscribeBachelormons(
+    (nextBachelormons) => {
+      bachelormons = nextBachelormons;
+      renderBachelormons();
+    },
+    (error) => {
+      toaster.show(error?.message || 'Lost connection to live Bachelormons sync.', 'error');
+    }
+  );
+
   window.addEventListener('pagehide', () => {
     unsubscribe();
+    unsubscribeBachelormons();
+    addBachelormonModal.dispose();
     blobUrls.dispose();
+    bachelormonBlobUrls.dispose();
     if (typeof storage.destroy === 'function') {
       storage.destroy();
     }
   });
 
   renderAll();
+  renderBachelormons();
   refreshFromStorage();
+  refreshBachelormonsFromStorage();
 }
 
 if (document.readyState === 'loading') {

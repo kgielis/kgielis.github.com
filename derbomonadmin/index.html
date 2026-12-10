@@ -31,6 +31,10 @@
       </div>
 
       <div class="admin-header__actions">
+        <a id="admin-bachelormons-badge" class="bachelormon-count-pill" href="#admin-bachelormons-section" title="Jump to Bachelormons moderation">
+          <span class="bachelormon-count-pill__dot" aria-hidden="true"></span>
+          <span id="admin-bachelormons-badge-text">0 Bachelormons</span>
+        </a>
         <span id="admin-sync-pill" class="sync-pill">
           <span class="sync-dot" aria-hidden="true"></span>
           <span id="admin-sync-label">Live Cloud Sync</span>
@@ -59,12 +63,37 @@
       </div>
     </section>
 
-    <section id="admin-summary" class="admin-summary-grid" aria-label="Status counts"></section>
+    <section aria-labelledby="admin-derbomons-heading">
+      <div class="admin-section-header">
+        <h2 id="admin-derbomons-heading" class="admin-section-title">Official Derbomons (15)</h2>
+        <p class="admin-section-subtitle">
+          Validate, lock, or clear official challenge catches — only these 15 count toward the Pokédex score.
+        </p>
+      </div>
 
-    <div id="admin-filter-tabs" class="filter-tabs" role="tablist" aria-label="Filter Derbomons by status"></div>
+      <section id="admin-summary" class="admin-summary-grid" aria-label="Status counts"></section>
 
-    <section aria-label="Derbomon review cards">
+      <div id="admin-filter-tabs" class="filter-tabs" role="tablist" aria-label="Filter Derbomons by status"></div>
+
       <div id="admin-grid" class="admin-grid"></div>
+    </section>
+
+    <hr class="board-divider" aria-hidden="true">
+
+    <section id="admin-bachelormons-section" class="admin-bachelormons-section" aria-labelledby="admin-bachelormons-heading">
+      <div class="admin-section-header">
+        <div class="admin-section-title-row">
+          <h2 id="admin-bachelormons-heading" class="admin-section-title">Bachelormons — Moderation</h2>
+          <span id="admin-bachelormons-stats" class="board-section__count">0 active • 0 hidden</span>
+        </div>
+        <p class="admin-section-subtitle">
+          Guest-submitted funny pics (newest first). Removing from site hides a card from /derbomon while preserving the Firestore record and both original/web photos in Firebase.
+        </p>
+      </div>
+
+      <div id="admin-bachelormon-tabs" class="filter-tabs" role="tablist" aria-label="Filter Bachelormons by visibility"></div>
+
+      <div id="admin-bachelormon-grid" class="admin-grid"></div>
     </section>
   </main>
 

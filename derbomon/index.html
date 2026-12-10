@@ -131,8 +131,40 @@
       </div>
     </section>
 
-    <section aria-label="Derbomon cards">
+    <section class="board-section board-section--derbomons" aria-labelledby="derbomons-section-title">
+      <div class="board-section__header">
+        <div class="board-section__heading-group">
+          <div class="board-section__title-row">
+            <h2 id="derbomons-section-title" class="board-section__title">Derbomons</h2>
+            <span class="board-section__badge board-section__badge--official">Official Challenge • 15 Cards</span>
+          </div>
+          <p class="board-section__subtitle">
+            Complete all 15 official groom catches to reach 100% on the Pokédex tracker above.
+          </p>
+        </div>
+      </div>
       <div id="derbomon-grid" class="derbomon-grid"></div>
+    </section>
+
+    <hr class="board-divider" aria-hidden="true">
+
+    <section id="bachelormons-section" class="board-section board-section--bachelormons" aria-labelledby="bachelormons-section-title">
+      <div class="board-section__header">
+        <div class="board-section__heading-group">
+          <div class="board-section__title-row">
+            <h2 id="bachelormons-section-title" class="board-section__title">Bachelormons</h2>
+            <span class="board-section__badge board-section__badge--wild">Wild Sightings</span>
+            <span id="bachelormon-count-pill" class="board-section__count" aria-live="polite">0 wild pics</span>
+          </div>
+          <p class="board-section__subtitle">
+            Wild sightings &amp; bonus funny pics from the weekend — doesn’t count toward the Derbomon score.
+          </p>
+        </div>
+        <button id="add-bachelormon-btn" type="button" class="btn btn--bachelormon">
+          + Add a Bachelormon
+        </button>
+      </div>
+      <div id="bachelormon-grid" class="bachelormon-grid"></div>
     </section>
 
     <footer class="page-footer">

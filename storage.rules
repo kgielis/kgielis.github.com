@@ -29,6 +29,10 @@ service firebase.storage {
         && firestore.get(/databases/(default)/documents/derbomons/$(tileId)).data.locked == true;
     }
 
+    function isValidBachelormonId(monId) {
+      return monId.matches('^[a-zA-Z0-9_-]{8,64}$');
+    }
+
     function isValidImageUpload(maxBytes) {
       return request.resource != null
         && request.resource.size > 0
@@ -52,6 +56,22 @@ service firebase.storage {
       allow get: if isValidTileId(tileId);
       allow create: if isValidTileId(tileId)
         && !isTileLocked(tileId)
+        && isValidImageUpload(25 * 1024 * 1024);
+      allow update, delete: if false;
+    }
+
+    // Bachelormons: web-optimized copies (<= 2 MB); append-only (no overwrites or deletes).
+    match /bachelormon/{monId}/web/{fileName} {
+      allow get: if isValidBachelormonId(monId);
+      allow create: if isValidBachelormonId(monId)
+        && isValidImageUpload(2 * 1024 * 1024);
+      allow update, delete: if false;
+    }
+
+    // Bachelormons: untouched full-resolution originals (<= 25 MB); append-only (no overwrites or deletes).
+    match /bachelormon/{monId}/original/{fileName} {
+      allow get: if isValidBachelormonId(monId);
+      allow create: if isValidBachelormonId(monId)
         && isValidImageUpload(25 * 1024 * 1024);
       allow update, delete: if false;
     }
