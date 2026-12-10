@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Derbomon Admin — Review Portal</title>
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+  <meta name="googlebot" content="noindex, nofollow">
+  <link rel="icon" type="image/png" href="../favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Patrick+Hand&display=swap">
+  <link rel="stylesheet" href="../derbomon/assets/styles.css">
+</head>
+
+<body>
+  <main class="page-shell">
+    <header class="admin-header">
+      <div class="admin-title-group">
+        <svg class="pokeball-icon" viewBox="0 0 32 32" aria-hidden="true">
+          <circle cx="16" cy="16" r="14" fill="#ffffff" stroke="#1e293b" stroke-width="2.5"></circle>
+          <path d="M2.5 16 A13.5 13.5 0 0 1 29.5 16 Z" fill="#ef4444" stroke="#1e293b" stroke-width="2.5"></path>
+          <line x1="2" y1="16" x2="30" y2="16" stroke="#1e293b" stroke-width="2.5"></line>
+          <circle cx="16" cy="16" r="4.5" fill="#ffffff" stroke="#1e293b" stroke-width="2.5"></circle>
+        </svg>
+        <div>
+          <h1 class="admin-title">Derbomon Admin — Review Portal</h1>
+          <p class="admin-subtitle">Validate, lock, or replace bachelor party catches in Krakau.</p>
+        </div>
+      </div>
+
+      <div class="admin-header__actions">
+        <span class="sync-pill">
+          <span class="sync-dot" aria-hidden="true"></span>
+          <span>Live Tab Sync</span>
+        </span>
+        <a class="btn btn--primary" href="../derbomon/">View Public Board</a>
+      </div>
+    </header>
+
+    <section class="pokedex-tracker" aria-label="Validated completion progress">
+      <div class="pokedex-lights" aria-hidden="true">
+        <span class="pokedex-lens"></span>
+        <span class="pokedex-leds">
+          <span class="pokedex-led pokedex-led--red"></span>
+          <span class="pokedex-led pokedex-led--yellow"></span>
+          <span class="pokedex-led pokedex-led--green"></span>
+        </span>
+      </div>
+      <div class="pokedex-screen">
+        <div class="pokedex-screen__top">
+          <span id="admin-progress-title" class="pokedex-percent">0% caught (0/15 validated)</span>
+          <span id="admin-progress-sub" class="pokedex-stats">0 pending • 0 invalidated • 0 locked</span>
+        </div>
+        <div class="pokedex-bar" aria-hidden="true">
+          <div id="admin-bar-validated" class="pokedex-bar__validated" style="width: 0%;"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="admin-summary" class="admin-summary-grid" aria-label="Status counts"></section>
+
+    <div id="admin-filter-tabs" class="filter-tabs" role="tablist" aria-label="Filter Derbomons by status"></div>
+
+    <section aria-label="Derbomon review cards">
+      <div id="admin-grid" class="admin-grid"></div>
+    </section>
+  </main>
+
+  <script type="module" src="../derbomon/assets/admin.js"></script>
+</body>
+
+</html>
