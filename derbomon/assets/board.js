@@ -3,7 +3,6 @@ import {
   TILE_STATUS,
   computeProgress,
   createEmptyTile,
-  tileHasPhoto,
 } from './catalog.js';
 import { scaleAndCompressImage, validateImageFile } from './image-scaler.js';
 import {
@@ -24,27 +23,7 @@ import {
   el,
   formatBytes,
   formatTimestamp,
-  svgEl,
 } from './ui.js';
-
-function createFlameBadgeSvg() {
-  return svgEl(
-    'svg',
-    {
-      viewBox: '0 0 24 24',
-      width: 18,
-      height: 18,
-      'aria-hidden': 'true',
-    },
-    [
-      svgEl('circle', { cx: 12, cy: 12, r: 11, fill: '#fb923c', stroke: '#1e2430', 'stroke-width': 1.8 }),
-      svgEl('path', {
-        d: 'M12.5 5.2c.8 2.6 3.1 3.7 3.1 6.7a3.9 3.9 0 0 1-7.8 0c0-1.9.9-3.3 2.1-4.3-.1 1.3.7 2.1 1.4 2.1.4-1.5.5-2.9 1.2-4.5Z',
-        fill: '#991b1b',
-      }),
-    ]
-  );
-}
 
 function initBoard() {
   const trackerEl = document.getElementById('pokedex-tracker');
@@ -55,7 +34,6 @@ function initBoard() {
   const bachelormonGridEl = document.getElementById('bachelormon-grid');
   const bachelormonCountEl = document.getElementById('bachelormon-count-pill');
   const addBachelormonBtn = document.getElementById('add-bachelormon-btn');
-  const spotlightHostEl = document.getElementById('spotlight-host');
   const checkEls = [
     document.getElementById('assign-check-1'),
     document.getElementById('assign-check-2'),
@@ -352,99 +330,6 @@ function initBoard() {
     });
   }
 
-  function renderSpotlight() {
-    if (!spotlightHostEl) {
-      return;
-    }
-
-    const candidates = DERBOMONS.map((derbomon) => ({
-      derbomon,
-      tile: tilesById[derbomon.id] ?? createEmptyTile(derbomon.id),
-    })).filter(({ tile }) => tileHasPhoto(tile));
-
-    candidates.sort((a, b) => {
-      const aVal = a.tile.status === TILE_STATUS.VALIDATED ? 1 : 0;
-      const bVal = b.tile.status === TILE_STATUS.VALIDATED ? 1 : 0;
-      if (aVal !== bVal) {
-        return bVal - aVal;
-      }
-      return (b.tile.updatedAt || '').localeCompare(a.tile.updatedAt || '');
-    });
-
-    const featured = candidates[0];
-    if (!featured) {
-      const staticCard = el(
-        'div',
-        { className: 'spotlight-card spotlight-card--static', 'aria-label': 'Example Derbomon card' },
-        [
-          el('div', { className: 'spotlight-card__inner' }, [
-            el('div', { className: 'spotlight-card__header' }, [
-              el('span', { className: 'spotlight-card__name', text: 'Derbizard' }),
-              el('span', { className: 'spotlight-card__hp' }, [
-                el('span', { text: 'HP ' }),
-                el('span', { className: 'spotlight-card__hp-num', text: '150' }),
-                createFlameBadgeSvg(),
-              ]),
-            ]),
-            el('div', { className: 'spotlight-card__frame' }, [
-              el('div', { className: 'spotlight-placeholder' }, [
-                createPokeballIcon('pokeball-icon'),
-                el('span', {
-                  className: 'spotlight-placeholder__tag',
-                  text: 'Snap 15 Derbomons in Krakau!',
-                }),
-              ]),
-            ]),
-          ]),
-        ]
-      );
-      spotlightHostEl.replaceChildren(staticCard);
-      return;
-    }
-
-    const { derbomon, tile } = featured;
-    const imageUrl = blobUrls.resolve(tile);
-    const cardBtn = el(
-      'button',
-      {
-        type: 'button',
-        className: 'spotlight-card',
-        'aria-label': `Preview featured ${derbomon.name} photo`,
-        onClick: () => {
-          if (imageUrl) {
-            lightbox.open({
-              derbomon,
-              tile,
-              imageUrl,
-              onReplace: tile.locked ? null : () => openPickerFor(derbomon.id),
-            });
-          }
-        },
-      },
-      [
-        el('div', { className: 'spotlight-card__inner' }, [
-          el('div', { className: 'spotlight-card__header' }, [
-            el('span', { className: 'spotlight-card__name', text: derbomon.name }),
-            el('span', { className: 'spotlight-card__hp' }, [
-              el('span', { text: 'HP ' }),
-              el('span', { className: 'spotlight-card__hp-num', text: '150' }),
-              createFlameBadgeSvg(),
-            ]),
-          ]),
-          el('div', { className: 'spotlight-card__frame' }, [
-            imageUrl
-              ? el('img', {
-                  src: imageUrl,
-                  alt: `${derbomon.name} — ${derbomon.caption}`,
-                })
-              : null,
-          ]),
-        ]),
-      ]
-    );
-    spotlightHostEl.replaceChildren(cardBtn);
-  }
-
   function buildCard(derbomon) {
     const tile = tilesById[derbomon.id] ?? createEmptyTile(derbomon.id);
     const imageUrl = blobUrls.resolve(tile);
@@ -705,7 +590,6 @@ function initBoard() {
   function renderAll() {
     const progress = computeProgress(tilesById);
     renderTracker(progress);
-    renderSpotlight();
     renderGrid();
     lightbox.sync(tilesById, (tile) => blobUrls.resolve(tile), {
       getReplaceHandler: (derbomon, tile) =>
