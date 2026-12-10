@@ -14,6 +14,7 @@ import {
   BlobUrlManager,
   createBachelormonModal,
   createCameraIcon,
+  createConfirmDialog,
   createExpandIcon,
   createGreatBallIcon,
   createPokeballIcon,
@@ -50,10 +51,12 @@ function initBoard() {
   }
 
   const storage = createStorageAdapter();
+  const isLocalDriver = storage.driverName === 'indexeddb';
   const blobUrls = new BlobUrlManager();
   const bachelormonBlobUrls = new BlobUrlManager();
   const toaster = createToaster();
   const lightbox = createLightbox({ showActions: false });
+  const confirmDialog = createConfirmDialog();
 
   const fileInput = el('input', {
     type: 'file',
@@ -67,6 +70,7 @@ function initBoard() {
   let tilesById = {};
   let bachelormons = [];
   const uploadStates = new Map();
+  const bachelormonBusyIds = new Set();
   let pendingUploadId = null;
 
   const addBachelormonModal = createBachelormonModal({
@@ -477,9 +481,41 @@ function initBoard() {
     );
   }
 
+  async function handleRemoveBachelormon(mon) {
+    if (bachelormonBusyIds.has(mon.id)) {
+      return;
+    }
+
+    const confirmed = await confirmDialog.confirm({
+      title: `Remove "${mon.name}" from the board?`,
+      message: isLocalDriver
+        ? 'This hides the Bachelormon from /derbomon while keeping the photo archived in local storage. Admins can restore it anytime.'
+        : 'This hides the Bachelormon from /derbomon while keeping the photo archived in Firebase. Admins can restore it anytime.',
+      confirmLabel: 'Remove',
+    });
+    if (!confirmed) {
+      return;
+    }
+
+    bachelormonBusyIds.add(mon.id);
+    renderBachelormons();
+
+    try {
+      await storage.setBachelormonHidden(mon.id, true);
+      toaster.show(`${mon.name} removed from the board.`, 'success');
+    } catch (error) {
+      toaster.show(error?.message || `Could not remove ${mon.name}. Please try again.`, 'error');
+      await refreshBachelormonsFromStorage();
+    } finally {
+      bachelormonBusyIds.delete(mon.id);
+      renderBachelormons();
+    }
+  }
+
   function buildBachelormonCard(mon) {
     const imageUrl = bachelormonBlobUrls.resolve(mon);
     const timeText = formatTimestamp(mon.createdAt);
+    const isBusy = bachelormonBusyIds.has(mon.id);
 
     const mediaChildren = [
       imageUrl
@@ -514,6 +550,20 @@ function initBoard() {
           ]),
     ];
 
+    const footerChildren = [
+      timeText ? el('p', { className: 'bachelormon-card__time', text: timeText }) : null,
+      el('div', { className: 'derbo-card__actions' }, [
+        el('button', {
+          type: 'button',
+          className: 'card-action-btn card-action-btn--remove',
+          disabled: isBusy,
+          'aria-label': `Remove ${mon.name} from the board`,
+          text: isBusy ? 'Removing…' : 'Remove',
+          onClick: () => handleRemoveBachelormon(mon),
+        }),
+      ]),
+    ];
+
     return el(
       'article',
       {
@@ -533,9 +583,7 @@ function initBoard() {
           mon.caption
             ? el('p', { className: 'derbo-card__caption', text: mon.caption })
             : null,
-          timeText
-            ? el('p', { className: 'bachelormon-card__time', text: timeText })
-            : null,
+          el('div', { className: 'bachelormon-card__footer' }, footerChildren),
         ]),
       ]
     );

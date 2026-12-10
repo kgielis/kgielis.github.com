@@ -784,6 +784,11 @@ textarea:focus-visible,
   transform: translateY(1px);
 }
 
+.card-action-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .card-action-btn--retry {
   background: #fee2e2;
   border-color: #991b1b;
@@ -792,6 +797,18 @@ textarea:focus-visible,
 
 .card-action-btn--retry:hover:not(:disabled) {
   background: #fecaca;
+}
+
+.card-action-btn--remove {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: rgba(30, 36, 48, 0.55);
+  color: #991b1b;
+}
+
+.card-action-btn--remove:hover:not(:disabled) {
+  background: #fee2e2;
+  border-color: #991b1b;
+  color: #7f1d1d;
 }
 
 .card-locked-note {
@@ -934,6 +951,12 @@ textarea:focus-visible,
   font-weight: 700;
   letter-spacing: 0.02em;
   text-transform: uppercase;
+}
+
+.bachelormon-card__footer {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
 }
 
 .bachelormon-card__time {
