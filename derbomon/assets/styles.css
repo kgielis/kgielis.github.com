@@ -1927,6 +1927,10 @@ textarea:focus-visible,
   transition: background-color 0.15s ease, transform 0.1s ease;
 }
 
+.btn[hidden] {
+  display: none;
+}
+
 .btn--primary {
   background: var(--card-yellow);
   color: var(--ink);
@@ -2078,6 +2082,12 @@ textarea:focus-visible,
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+.lightbox__footer[hidden],
+.lightbox__details[hidden],
+.lightbox__actions[hidden] {
+  display: none;
 }
 
 .lightbox__caption {
